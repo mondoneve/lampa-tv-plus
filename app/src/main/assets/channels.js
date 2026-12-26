@@ -23,9 +23,27 @@ function television(){
  let engine=storage.getItem('tvPlus.engine')||'vlc'
  if(!['vlc','exo','web'].includes(engine))engine='vlc'
  let hz=storage.getItem('tvPlus.hz')==='1', attached=false
- const defaultPreview=LampaTV.lowMemory()!==true
- const savedPreview=storage.getItem('tvPlus.preview')
- let preview=savedPreview==null?defaultPreview:savedPreview==='1'
+ const defaultPreview=LampaTV.lowMemory()===true?0:350
+ const delays=[100,350,700,1500,0]
+ const savedDelay=storage.getItem('tvPlus.delay')
+ const legacy=storage.getItem('tvPlus.preview')
+ let preview=savedDelay!=null&&delays.includes(Number(savedDelay))?Number(savedDelay):
+   legacy==='0'?0:legacy==='1'?350:defaultPreview
+ window.tvWebReport=()=>{
+   if(!media)return 'Нет активного видео'
+   const v=media, q=v.getVideoPlaybackQuality?v.getVideoPlaybackQuality():null
+   const level=instance&&instance.levels&&instance.levels[instance.currentLevel]
+   let seconds=0
+   for(let i=0;i<v.buffered.length;i++){
+     if(v.buffered.start(i)<=v.currentTime&&v.currentTime<=v.buffered.end(i))
+       seconds=v.buffered.end(i)-v.currentTime
+   }
+   return ['WebView · HLS',v.videoWidth?v.videoWidth+' × '+v.videoHeight:'Загрузка…',
+     'Частота видео · '+(level&&level.frameRate?level.frameRate+' кадр/с':'нет данных'),
+     'Декодер · нет данных',
+     'Пропущено кадров · '+(q?q.droppedVideoFrames:'нет данных'),
+     'Запас видео · '+seconds.toFixed(1)+' с'].join('\n')
+ }
  const caches=[400,900,1800,3000,6000,9000]
  let cacheMs=Number(storage.getItem('tvPlus.cache'))
  if(!caches.includes(cacheMs))cacheMs=900
@@ -65,8 +83,9 @@ function television(){
      engine=value;storage.setItem('tvPlus.engine',engine)
      if(chosen)tune(chosen)
    }else if(command==='preview'){
-     preview=!preview
-     storage.setItem('tvPlus.preview',preview?'1':'0')
+     if(!delays.includes(Number(value)))return
+     preview=Number(value)
+     storage.setItem('tvPlus.delay',String(preview))
      if(!full)render()
    }else if(command==='cache'&&caches.includes(Number(value))){
      if(cacheMs===Number(value))return
@@ -75,7 +94,7 @@ function television(){
      if(engine==='vlc'&&chosen)tune(chosen)
    }else if(command==='reset'){
      engine='vlc';hz=false;preview=defaultPreview;cacheMs=900
-     for(const name of ['engine','hz','preview','cache'])storage.removeItem('tvPlus.'+name)
+     for(const name of ['engine','hz','preview','delay','cache'])storage.removeItem('tvPlus.'+name)
      if(chosen)tune(chosen)
    }else if(command==='refresh'){
      hz=!hz;storage.setItem('tvPlus.hz',hz?'1':'0');place()
@@ -192,6 +211,7 @@ function television(){
    window.removeEventListener('keyup',capture,true)
    document.removeEventListener('visibilitychange',visibility)
    window.removeEventListener('resize',place)
+   delete window.tvWebReport
    delete window.tvStatus
    delete window.tvOption
    host.remove()
@@ -346,7 +366,7 @@ function render(){
   clearTimeout(pending)
   if(!d || playing!==d.id || (!full&&!preview)){
     if(!d||full||!playing||!preview)tune(d)
-    else pending=setTimeout(()=>tune(d),350)
+    else pending=setTimeout(()=>tune(d),preview)
   }else if(bridge)bridge.expand(full)
   clearTimeout(hide)
   info.className=''

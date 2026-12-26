@@ -8,9 +8,10 @@ async function run(cached, low=false) {
  if(cached)data['aceTV.m3u']=playlist+'\n#EXTINF:-1,Invalid\nhttps://example.com/invalid'
  const el=()=>({style:{setProperty(){}},attachShadow(){return this},remove(){},appendChild(){},
    querySelector(s){return nodes[s]??=el()},getBoundingClientRect(){return {width:700,height:400,left:100,top:50}}})
+ const timers=new Map()
  const ctx={fetch:async()=>({ok:true,text:async()=>playlist}),document:{createElement:el,body:el(),addEventListener(){},removeEventListener(){},querySelector(){return null}},
    innerWidth:1600,innerHeight:900,localStorage:{getItem:k=>data[k],setItem:(k,v)=>data[k]=v,removeItem:k=>delete data[k]},
-   setInterval(){},clearInterval(){},setTimeout(){},clearTimeout(){},AbortController,URL,console,
+   setInterval(){},clearInterval(){},setTimeout(fn,ms){timers.set(fn,ms);return fn},clearTimeout(fn){timers.delete(fn)},AbortController,URL,console,
    addEventListener:(k,f)=>events[k]=f, removeEventListener(){},
    Lampa:{Controller:{add(){},toggle(){}}},LampaTV:new Proxy({},{get:(_,cmd)=>cmd==='lowMemory'?()=>low:(...args)=>calls.push([cmd,...args])})}
  ctx.window=ctx
@@ -40,8 +41,8 @@ async function run(cached, low=false) {
    key('Escape')
    assert.equal(calls.at(-1)[0],'close')
    key('ArrowLeft');key('ArrowLeft')
-   assert.equal(last('settings')[4],false)
-   await ctx.tvOption('preview')
+   assert.equal(last('settings')[4],0)
+   await ctx.tvOption('preview','350')
    assert.equal(last('play')[4],9000)
    assert.equal(last('layout')[5],false)
    await ctx.tvOption('refresh')
@@ -56,7 +57,37 @@ async function run(cached, low=false) {
    return
  }
  assert.equal(last('play')[1],ids[0])
+ assert.match(ctx.tvWebReport(),/Нет активного/)
  assert.equal(last('layout')[5],false)
+ if(cached){
+   for(const ms of [100,350,700,1500]){
+     await ctx.tvOption('preview',String(ms))
+     const before=last('play')
+     key('ArrowDown')
+     assert.equal(last('play'),before)
+     const timer=[...timers.keys()].find(f=>timers.get(f)===ms)
+     assert.ok(timer)
+     key('ArrowUp')
+     assert.equal(timers.has(timer),false)
+     key('ArrowDown')
+     const next=[...timers.keys()].find(f=>timers.get(f)===ms)
+     next()
+     assert.notEqual(last('play'),before)
+     assert.equal(data['tvPlus.delay'],String(ms))
+   }
+   await ctx.tvOption('preview','0')
+   const play=last('play')
+   key('ArrowDown')
+   assert.equal(last('play'),play)
+   assert.equal(calls.at(-1)[0],'close')
+   key('Enter')
+   assert.equal(last('layout')[5],true)
+   key('Escape')
+   assert.equal(calls.at(-1)[0],'close')
+   key('Escape')
+   assert.equal(ctx.tvWebReport,undefined)
+   return
+ }
  key('Enter')
  assert.equal(last('layout')[5],true)
  assert.equal(last('layout')[6],false)

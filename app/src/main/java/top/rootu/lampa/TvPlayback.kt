@@ -50,7 +50,7 @@ class TvPlayback(private val activity: MainActivity) {
     private val cacheOptions = listOf(400, 900, 1800, 3000, 6000, 9000)
 
     @JavascriptInterface
-    fun settings(first: Boolean, current: String, hz: Boolean, preview: Boolean, cache: Int) = ui {
+    fun settings(first: Boolean, current: String, hz: Boolean, preview: Int, cache: Int) = ui {
         if (dialog?.isShowing == true) return@ui
         fun result(command: String, value: String = "") {
             val arg = org.json.JSONObject.quote(value)
@@ -80,7 +80,7 @@ class TvPlayback(private val activity: MainActivity) {
             }
         }
         if (first) playlist() else {
-            val names = arrayOf("libVLC", "ExoPlayer", "WebView (HLS)")
+            val names = arrayOf("libVLC · встроенный", "ExoPlayer · встроенный", "WebView (HLS)")
             val engines = arrayOf("vlc", "exo", "web")
             val display = activity.window.windowManager.defaultDisplay
             val rate = display.mode.refreshRate.roundToInt()
@@ -93,10 +93,10 @@ class TvPlayback(private val activity: MainActivity) {
             val choices = names.mapIndexed { i, text ->
                 if (current == engines[i]) "✓  $text" else text
             } + listOf(
-                "Предпросмотр · " + if (preview) "вкл" else "выкл",
+                "Предпросмотр · " + if (preview > 0) "$preview мс" else "выкл · запуск по OK",
                 frequency,
                 "Сетевой буфер libVLC · $cache мс",
-                "Открыть во внешнем плеере", "Сменить плейлист",
+                "Диагностика", "Открыть в отдельном приложении", "Сменить плейлист",
                 "Сбросить настройки плеера"
             )
             dialog = android.app.AlertDialog.Builder(activity)
@@ -104,7 +104,16 @@ class TvPlayback(private val activity: MainActivity) {
                 .setItems(choices.toTypedArray()) { _, i ->
                     when (i) {
                         in 0..2 -> result("engine", engines[i])
-                        3 -> result("preview")
+                        3 -> {
+                            val delays = listOf(100, 350, 700, 1500, 0)
+                            val labels = delays.map { if (it == 0) "Выкл · запуск по OK" else "$it мс" }
+                            dialog = android.app.AlertDialog.Builder(activity)
+                                .setTitle("Задержка при листании каналов")
+                                .setSingleChoiceItems(labels.toTypedArray(), delays.indexOf(preview)) { picker, index ->
+                                    picker.dismiss()
+                                    result("preview", delays[index].toString())
+                                }.show()
+                        }
                         4 -> if (current != "web" && mode50() != null) result("refresh")
                         5 -> {
                             val labels = cacheOptions.map { ms ->
@@ -121,12 +130,81 @@ class TvPlayback(private val activity: MainActivity) {
                                     result("cache", cacheOptions[index].toString())
                                 }.show()
                         }
-                        6 -> result("external")
-                        7 -> playlist()
-                        8 -> result("reset")
+                        6 -> diagnostics(current)
+                        7 -> result("external")
+                        8 -> playlist()
+                        9 -> result("reset")
                     }
                 }.show()
         }
+    }
+
+    private var decoder: String? = null
+    private var buffering: Int? = null
+    private var cacheMs = 900
+
+    private fun diagnostics(engine: String) {
+        val report = android.app.AlertDialog.Builder(activity)
+            .setTitle("Диагностика эфира")
+            .setMessage("Получаем данные…")
+            .setPositiveButton("Закрыть", null).show()
+        dialog = report
+        val root = report.window?.decorView ?: return
+        val tick = object : Runnable {
+            override fun run() {
+                if (!report.isShowing || dialog !== report) return
+                val rate = activity.window.windowManager.defaultDisplay.refreshRate
+                fun show(body: String) {
+                    if (report.isShowing) report.setMessage("Экран · %.2f Гц\n%s".format(rate, body))
+                }
+                if (engine == "web") {
+                    web?.evaluateJavascript("window.tvWebReport && window.tvWebReport()") { json ->
+                        show(runCatching { org.json.JSONArray("[$json]").getString(0) }
+                            .getOrDefault("Нет данных"))
+                    }
+                } else {
+                    show(runCatching { nativeReport() }.getOrDefault("Нет данных"))
+                }
+                root.postDelayed(this, 1000)
+            }
+        }
+        report.setOnDismissListener { root.removeCallbacks(tick) }
+        tick.run()
+    }
+
+    private fun nativeReport(): String {
+        fun picture(w: Int?, h: Int?, fps: Float?): String {
+            val size = if (w != null && h != null && w > 0 && h > 0) "$w × $h" else "Загрузка…"
+            val rate = if (fps != null && fps > 0) "%.2f кадр/с".format(fps) else "нет данных о частоте"
+            return "$size · $rate"
+        }
+        exo?.let { player ->
+            val video = player.videoFormat
+            val counters = player.videoDecoderCounters
+            counters?.ensureUpdated()
+            return listOf("ExoPlayer · ${video?.sampleMimeType ?: "—"}",
+                picture(video?.width, video?.height, video?.frameRate),
+                "Декодер · ${decoder ?: "нет данных"}",
+                "Пропущено кадров · ${counters?.droppedBufferCount ?: "—"}",
+                "Запас видео · %.1f с".format(player.totalBufferedDuration / 1000.0)
+            ).joinToString("\n")
+        }
+        vlc?.let { player ->
+            val video = player.currentVideoTrack
+            val fps = video?.takeIf { it.frameRateDen > 0 }?.let {
+                it.frameRateNum.toFloat() / it.frameRateDen
+            }
+            val media = player.media
+            val stats = try { media?.stats } finally { media?.release() }
+            val progress = buffering?.let { "$it%" } ?: "—"
+            return listOf("libVLC · ${video?.codec ?: "—"}",
+                picture(video?.width, video?.height, fps),
+                "Декодер · имя недоступно в libVLC",
+                "Потеряно кадров · ${stats?.lostPictures ?: "—"}",
+                "Буферизация · $progress · настройка $cacheMs мс"
+            ).joinToString("\n")
+        }
+        return "Нет активного видео. Откройте канал кнопкой OK."
     }
 
     fun dismiss() {
@@ -167,6 +245,14 @@ class TvPlayback(private val activity: MainActivity) {
                     box.addView(surface)
                     val player = ExoPlayer.Builder(activity).build()
                     exo = player
+                    player.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+                        override fun onVideoDecoderInitialized(
+                            eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                            decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long
+                        ) {
+                            if (generation == current) decoder = decoderName
+                        }
+                    })
                     surface.player = player
                     player.volume = 0f
                     player.addListener(object : Player.Listener {
@@ -184,6 +270,7 @@ class TvPlayback(private val activity: MainActivity) {
                     val surface = VLCVideoLayout(activity)
                     box.addView(surface)
                     val ms = cache.takeIf { it in cacheOptions } ?: 900
+                    cacheMs = ms
                     val lib = LibVLC(activity.applicationContext, arrayListOf("--network-caching=$ms"))
                     library = lib
                     val player = MediaPlayer(lib)
@@ -191,6 +278,9 @@ class TvPlayback(private val activity: MainActivity) {
                     player.attachViews(surface, null, false, false)
                     player.setEventListener { event ->
                         when (event.type) {
+                            MediaPlayer.Event.Buffering -> if (generation == current) {
+                                buffering = event.buffering.toInt().coerceIn(0, 100)
+                            }
                             MediaPlayer.Event.Vout -> if (event.voutCount > 0) notify("live")
                             MediaPlayer.Event.EncounteredError, MediaPlayer.Event.EndReached -> notify("failed")
                         }
@@ -272,6 +362,8 @@ class TvPlayback(private val activity: MainActivity) {
 
     private fun releaseVideo() {
         generation++
+        decoder = null
+        buffering = null
         exo?.release()
         exo = null
         vlc?.apply {

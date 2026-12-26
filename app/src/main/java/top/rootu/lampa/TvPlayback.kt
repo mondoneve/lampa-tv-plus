@@ -62,14 +62,48 @@ class TvPlayback(private val activity: MainActivity) {
     @JavascriptInterface
     fun lowMemory(): Boolean = lowRam
 
-    private val cacheOptions = listOf(400, 900, 1800, 3000, 6000, 9000)
+    private val cacheRange = 1..60000
 
     @JavascriptInterface
-    fun settings(first: Boolean, current: String, hz: Boolean, preview: Int, cache: Int, listingsEnabled: Boolean) = ui {
+    fun settings(first: Boolean, current: String, hz: Int, preview: Int, cache: Int, listingsEnabled: Boolean,
+                 stall: Int, directStart: Int, aceStart: Int) = ui {
         if (dialog?.isShowing == true) return@ui
         fun result(command: String, value: String = "") {
             val arg = org.json.JSONObject.quote(value)
             web?.evaluateJavascript("window.tvOption && window.tvOption('$command',$arg)", null)
+        }
+        fun number(command: String, title: String, value: Int, range: IntRange, note: String) {
+            val field = android.widget.EditText(activity).apply {
+                setSingleLine()
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                setText(value.toString())
+                setSelectAllOnFocus(true)
+                imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+            }
+            val prompt = android.app.AlertDialog.Builder(activity)
+                .setTitle(title).setMessage(note).setView(field)
+                .setPositiveButton("Сохранить", null)
+                .setNegativeButton("Отмена", null).show()
+            dialog = prompt
+            val save = prompt.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
+            save.setOnClickListener {
+                val n = field.text.toString().toIntOrNull()
+                when {
+                    n == null || n !in range -> field.error = "Введите целое число от ${range.first} до ${range.last}"
+                    command == "refresh" && n != 0 && modeFor(n) == null ->
+                        field.error = "Этот режим недоступен. $note"
+                    else -> {
+                        prompt.dismiss()
+                        result(command, n.toString())
+                    }
+                }
+            }
+            field.setOnEditorActionListener { _, action, _ ->
+                if (action == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) save.performClick() else false
+            }
+            field.requestFocus()
+            field.selectAll()
+            prompt.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
         }
         fun playlist() {
             val field = android.widget.EditText(activity).apply {
@@ -101,8 +135,8 @@ class TvPlayback(private val activity: MainActivity) {
             val rate = display.mode.refreshRate.roundToInt()
             val frequency = when {
                 current == "web" -> "Частота · управляет WebView"
-                mode50() == null -> "50 Гц недоступны при этом разрешении"
-                hz -> "На весь экран · запрос 50 Гц"
+                hz > 0 && modeFor(hz) == null -> "$hz Гц недоступны · системная частота"
+                hz > 0 -> "На весь экран · запрос $hz Гц"
                 else -> "На весь экран · системная частота"
             }
             val choices = names.mapIndexed { i, text ->
@@ -111,6 +145,9 @@ class TvPlayback(private val activity: MainActivity) {
                 "Предпросмотр · " + if (preview > 0) "$preview мс" else "выкл · запуск по OK",
                 frequency,
                 "Сетевой буфер libVLC · $cache мс",
+                "Переход на резерв · " + if (stall == 0) "выкл" else "после $stall с буферизации",
+                "Запуск прямого потока · $directStart с",
+                "Запуск AceServe · $aceStart с",
                 "Диагностика", "Открыть в отдельном приложении", "Сменить плейлист",
                 "Телепрограмма · " + if (listingsEnabled) "вкл" else "выкл",
                 "Сбросить настройки плеера"
@@ -120,37 +157,26 @@ class TvPlayback(private val activity: MainActivity) {
                 .setItems(choices.toTypedArray()) { _, i ->
                     when (i) {
                         in 0..3 -> result("engine", engines[i])
-                        4 -> {
-                            val delays = listOf(100, 350, 700, 1500, 0)
-                            val labels = delays.map { if (it == 0) "Выкл · запуск по OK" else "$it мс" }
-                            dialog = android.app.AlertDialog.Builder(activity)
-                                .setTitle("Задержка при листании каналов")
-                                .setSingleChoiceItems(labels.toTypedArray(), delays.indexOf(preview)) { picker, index ->
-                                    picker.dismiss()
-                                    result("preview", delays[index].toString())
-                                }.show()
+                        4 -> number("preview", "Задержка предпросмотра, мс", preview, 0..60000,
+                            "1–60000 мс. 0 — запуск только по OK.")
+                        5 -> if (current != "web") {
+                            val rates = screenModes().map { it.refreshRate.roundToInt() }.distinct().sorted()
+                            number("refresh", "Частота на весь экран, Гц", hz, 0..1000,
+                                "0 — системная. Доступные частоты в Гц — ${rates.joinToString()}.")
                         }
-                        5 -> if (current != "web" && mode50() != null) result("refresh")
-                        6 -> {
-                            val labels = cacheOptions.map { ms ->
-                                when (ms) {
-                                    400 -> "400 мс · минимальный"
-                                    900 -> "900 мс · стандартный"
-                                    else -> "$ms мс"
-                                }
-                            }.toTypedArray()
-                            dialog = android.app.AlertDialog.Builder(activity)
-                                .setTitle("Сетевой буфер libVLC")
-                                .setSingleChoiceItems(labels, cacheOptions.indexOf(cache)) { picker, index ->
-                                    picker.dismiss()
-                                    result("cache", cacheOptions[index].toString())
-                                }.show()
-                        }
-                        7 -> diagnostics(current)
-                        8 -> result("external")
-                        9 -> playlist()
-                        10 -> result("guide")
-                        11 -> result("reset")
+                        6 -> number("cache", "Сетевой буфер libVLC, мс", cache, cacheRange,
+                            "1–60000 мс. По умолчанию 900 мс.")
+                        7 -> number("stall", "Переход на резерв, с", stall, 0..3600,
+                            "1–3600 с непрерывной буферизации. При ошибке переход сразу. 0 отключает все автоматические переходы.")
+                        8 -> number("directStart", "Запуск прямого потока, с", directStart, 1..3600,
+                            "Ожидание первого кадра от 1 до 3600 с. По умолчанию 15 с.")
+                        9 -> number("aceStart", "Запуск AceServe, с", aceStart, 1..3600,
+                            "Ожидание первого кадра от 1 до 3600 с. По умолчанию 35 с.")
+                        10 -> diagnostics(current)
+                        11 -> result("external")
+                        12 -> playlist()
+                        13 -> result("guide")
+                        14 -> result("reset")
                     }
                 }.show()
         }
@@ -332,7 +358,7 @@ class TvPlayback(private val activity: MainActivity) {
                 } else {
                     val surface = VLCVideoLayout(activity)
                     box.addView(surface)
-                    val ms = cache.takeIf { it in cacheOptions } ?: 900
+                    val ms = cache.takeIf { it in cacheRange } ?: 900
                     cacheMs = ms
                     val lib = LibVLC(activity.applicationContext, arrayListOf("--network-caching=$ms"))
                     library = lib
@@ -379,7 +405,7 @@ class TvPlayback(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
-    fun layout(x: Double, y: Double, width: Double, height: Double, full: Boolean, hz: Boolean, title: String) {
+    fun layout(x: Double, y: Double, width: Double, height: Double, full: Boolean, hz: Int, title: String) {
         if (!listOf(x, y, width, height).all { it.isFinite() && it in 0.0..1.0 }) return
         ui {
             val box = layer ?: return@ui
@@ -392,7 +418,7 @@ class TvPlayback(private val activity: MainActivity) {
             }
             exo?.volume = if (full) 1f else 0f
             vlc?.setVolume(if (full) 100 else 0)
-            refresh(full && hz)
+            refresh(if (full) hz else 0)
             label?.apply {
                 text = title.take(110)
                 visibility = View.VISIBLE
@@ -401,20 +427,22 @@ class TvPlayback(private val activity: MainActivity) {
         }
     }
 
-    private fun mode50(): android.view.Display.Mode? {
+    private fun screenModes(): List<android.view.Display.Mode> {
         val display = activity.window.windowManager.defaultDisplay
         val mode = display.mode
-        return display.supportedModes.firstOrNull {
-            it.physicalWidth == mode.physicalWidth && it.physicalHeight == mode.physicalHeight &&
-                abs(it.refreshRate - 50f) < 0.1f
+        return display.supportedModes.filter {
+            it.physicalWidth == mode.physicalWidth && it.physicalHeight == mode.physicalHeight
         }
     }
 
-    private fun refresh(request50: Boolean) {
+    private fun modeFor(hz: Int) = screenModes().filter { it.refreshRate.roundToInt() == hz }
+        .minByOrNull { abs(it.refreshRate - hz) }
+
+    private fun refresh(hz: Int) {
         val window = activity.window
         val params = window.attributes
-        if (request50) {
-            val match = mode50() ?: return
+        val match = if (hz > 0) modeFor(hz) else null
+        if (match != null) {
             if (savedMode == null) savedMode = params.preferredDisplayModeId
             params.preferredDisplayModeId = match.modeId
         } else {
@@ -429,7 +457,7 @@ class TvPlayback(private val activity: MainActivity) {
 
     fun stop() {
         releaseVideo()
-        refresh(false)
+        refresh(0)
     }
 
     private fun releaseVideo() {

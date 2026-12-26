@@ -22,13 +22,33 @@ function television(){
  }
  let engine=storage.getItem('tvPlus.engine')||'auto'
  if(!['auto','vlc','exo','web'].includes(engine))engine='auto'
- let hz=storage.getItem('tvPlus.hz')==='1', attached=false
+ function validNumber(value,min,max){
+   return /^[0-9]+$/.test(value)&&Number(value)>=min&&Number(value)<=max
+ }
+ function storedNumber(key,min,max,defaultValue){
+   const value=storage.getItem('tvPlus.'+key)
+   return validNumber(value,min,max)?Number(value):defaultValue
+ }
+ let hz=storedNumber('rate',0,1000,storage.getItem('tvPlus.hz')==='1'?50:0), attached=false
  const defaultPreview=LampaTV.lowMemory()===true?0:350
- const delays=[100,350,700,1500,0]
- const savedDelay=storage.getItem('tvPlus.delay')
  const legacy=storage.getItem('tvPlus.preview')
- let preview=savedDelay!=null&&delays.includes(Number(savedDelay))?Number(savedDelay):
-   legacy==='0'?0:legacy==='1'?350:defaultPreview
+ let preview=storedNumber('delay',0,60000,legacy==='0'?0:legacy==='1'?350:defaultPreview)
+ let stall=storedNumber('stall',0,3600,18)
+ let directStart=storedNumber('directStart',1,3600,15)
+ let aceStart=storedNumber('aceStart',1,3600,35)
+ let bufferingSince=null
+ function clearStall(){
+   clearTimeout(stallTimer);stallTimer=null;bufferingSince=null
+ }
+ function watchStall(){
+   if(bufferingSince===null)bufferingSince=Date.now()
+   clearTimeout(stallTimer);stallTimer=null
+   if(!stall||!currentChannel||attempt+1>=currentChannel.streams.length)return
+   const gen=token
+   stallTimer=setTimeout(()=>{
+     if(gen===token&&stall&&bufferingSince!==null)fallback()
+   },Math.max(0,stall*1000-(Date.now()-bufferingSince)))
+ }
  window.tvWebReport=()=>{
    if(!media)return 'Нет активного видео'
    const v=media, q=v.getVideoPlaybackQuality?v.getVideoPlaybackQuality():null
@@ -44,11 +64,9 @@ function television(){
      'Пропущено кадров · '+(q?q.droppedVideoFrames:'нет данных'),
      'Запас видео · '+seconds.toFixed(1)+' с'].join('\n')
  }
- const caches=[400,900,1800,3000,6000,9000]
- let cacheMs=Number(storage.getItem('tvPlus.cache'))
- if(!caches.includes(cacheMs))cacheMs=900
+ let cacheMs=storedNumber('cache',1,60000,900)
  let enabled=storage.getItem('tvPlus.guide')!=='0'
- function options(first=false){LampaTV.settings(first,engine,hz,preview,cacheMs,enabled)}
+ function options(first=false){LampaTV.settings(first,engine,hz,preview,cacheMs,enabled,stall,directStart,aceStart)}
  function place(){
    if(!attached||closed||!chosen)return
    const r=scene.getBoundingClientRect()
@@ -61,11 +79,10 @@ function television(){
  window.tvStatus=(ticket,value)=>{
    if(ticket!==token||closed||!attached)return
    if(value==='buffering'){
-     if(status==='live'&&attempt+1<currentChannel.streams.length&&!stallTimer)
-       stallTimer=setTimeout(()=>window.tvStatus(ticket,'failed'),18000)
+     if(status==='live'&&bufferingSince===null)watchStall()
      return
    }
-   clearTimeout(stallTimer);stallTimer=null
+   clearStall()
    clearTimeout(timer)
    if(value==='failed')fallback()
    else state(playing,'live')
@@ -90,32 +107,40 @@ function television(){
      engine=value;storage.setItem('tvPlus.engine',engine)
      if(chosen)tune(chosen)
    }else if(command==='preview'){
-     if(!delays.includes(Number(value)))return
+     if(!validNumber(value,0,60000))return
      preview=Number(value)
      storage.setItem('tvPlus.delay',String(preview))
      if(!full)render()
-   }else if(command==='cache'&&caches.includes(Number(value))){
+   }else if(command==='cache'&&validNumber(value,1,60000)){
      if(cacheMs===Number(value))return
      cacheMs=Number(value)
      storage.setItem('tvPlus.cache',String(cacheMs))
      if(actual==='vlc'&&chosen)tune(chosen)
+   }else if(command==='stall'&&validNumber(value,0,3600)){
+     stall=Number(value)
+     storage.setItem('tvPlus.stall',String(stall))
+     if(bufferingSince!==null)watchStall()
+   }else if((command==='directStart'||command==='aceStart')&&validNumber(value,1,3600)){
+     if(command==='aceStart')aceStart=Number(value)
+     else directStart=Number(value)
+     storage.setItem('tvPlus.'+command,String(Number(value)))
    }else if(command==='guide'){
      enabled=!enabled
      storage.setItem('tvPlus.guide',enabled?'1':'0')
      showGuide();loadGuide()
    }else if(command==='reset'){
-     engine='auto';hz=false;preview=defaultPreview;cacheMs=900
-     for(const name of ['engine','hz','preview','delay','cache'])storage.removeItem('tvPlus.'+name)
+     engine='auto';hz=0;preview=defaultPreview;cacheMs=900;stall=18;directStart=15;aceStart=35
+     for(const name of ['engine','hz','rate','preview','delay','cache','stall','directStart','aceStart'])storage.removeItem('tvPlus.'+name)
      if(chosen)tune(chosen)
-   }else if(command==='refresh'){
-     hz=!hz;storage.setItem('tvPlus.hz',hz?'1':'0');place()
+   }else if(command==='refresh'&&validNumber(value,0,1000)){
+     hz=Number(value);storage.setItem('tvPlus.rate',String(hz));place()
    }else if(command==='external'&&chosen)key('external')
  }
  window.addEventListener('resize',place)
  function stop(){
    if(attached){attached=false;LampaTV.close()}
    ++token
-   clearTimeout(timer);clearTimeout(stallTimer);stallTimer=null;clearInterval(progressTimer)
+   clearTimeout(timer);clearStall();clearInterval(progressTimer)
    if(media){media.onplaying=media.onerror=media.onended=media.onwaiting=null;media.muted=true;media.pause()}
    if(instance){try{instance.destroy()}catch(e){}instance=null}
    if(media){media.removeAttribute('src');media.load();media.remove();media=null}
@@ -127,7 +152,7 @@ function television(){
    return streams?' · '+streams[attempt].kind+(streams.length>1?' · '+(attempt+1)+'/'+streams.length:''):''
  }
  function fallback(){
-   if(!closed&&currentChannel&&chosen&&chosen.id===playing&&attempt+1<currentChannel.streams.length){
+   if(stall>0&&!closed&&currentChannel&&chosen&&chosen.id===playing&&attempt+1<currentChannel.streams.length){
      attempt++
      state(playing,'loading')
      scene.querySelector('#state').textContent='Резервный источник'+sourceLabel()
@@ -140,13 +165,14 @@ function television(){
    if(spec&&!closed&&!document.hidden&&actual!=='web'&&attached)attached=false
    stop()
    if(!spec||closed||document.hidden)return
+   const startupMs=(spec.query?aceStart:directStart)*1000
    if(actual!=='web'){
      attached=true
      const ticket=token
      const arg=spec.query==='id='+spec.key?spec.key:JSON.stringify(spec)
      LampaTV.play(arg,actual,ticket,cacheMs)
      place()
-     timer=setTimeout(()=>window.tvStatus(ticket,'failed'),spec.query?35000:15000)
+     timer=setTimeout(()=>window.tvStatus(ticket,'failed'),startupMs)
      return
    }
    const gen=token,v=media=document.createElement('video'),since=performance.now()
@@ -159,10 +185,10 @@ function television(){
      report('error '+code)
      if(!native&&session){
        native=true
-       clearTimeout(timer);clearTimeout(stallTimer)
+       clearTimeout(timer);clearStall()
        if(instance){instance.destroy();instance=null}
        state(id,'loading')
-       timer=setTimeout(()=>fail('timeout'),34000)
+       timer=setTimeout(()=>fail('timeout'),startupMs)
        v.src=session.playback_url
        play()
        return
@@ -173,7 +199,13 @@ function television(){
      const p=v.play()
      if(p)p.catch(e=>{if(gen===token&&e.name!=='AbortError'&&e.name!=='NotSupportedError')fail(e.name)})
    }
-   function waiting(){
+   v.onwaiting=()=>{
+     if(!started||gen!==token||bufferingSince!==null)return
+     if(attempt+1<currentChannel.streams.length){
+       watchStall()
+       return
+     }
+     // WebView can recover the same URL even when there is no backup.
      clearTimeout(stallTimer)
      stallTimer=setTimeout(()=>{
        if(gen!==token||!v.paused&&v.readyState>=3)return
@@ -181,17 +213,16 @@ function television(){
        else fail('stalled')
      },14000)
    }
-   v.onwaiting=()=>{if(started)waiting()}
    v.onplaying=()=>{
      if(gen!==token)return
-     clearTimeout(timer);clearTimeout(stallTimer);stallTimer=null;clearInterval(progressTimer)
+     clearTimeout(timer);clearStall();clearInterval(progressTimer)
      state(id,'live')
      if(!started)report('play '+Math.round(performance.now()-since)+' '+v.videoWidth+'x'+v.videoHeight+' native='+native)
      started=true
    }
    v.onerror=()=>{if(!instance)fail('media')}
    v.onended=()=>fail('end')
-   timer=setTimeout(()=>{if(gen===token)fallback()},44000)
+   timer=setTimeout(()=>{if(gen===token)fallback()},startupMs)
    try{
      let s={playback_url:spec.url}
      if(spec.query){
@@ -264,7 +295,7 @@ function television(){
  const bridge={
    save(s){try{storage.setItem('aceTV.prefs',s)}catch(e){}},
    close,
-   tune(id){currentChannel=chosen;attempt=0;connect(id,false)},
+   tune(id){currentChannel=chosen;attempt=0;connect(id)},
    expand(f){
      if(attached)place()
      if(media&&media.muted===f){media.muted=!f;report('full='+f+' time='+media.currentTime.toFixed(1))}

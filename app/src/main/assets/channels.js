@@ -20,8 +20,8 @@ function television(){
    if(s&&s.command_url&&s.command_url.startsWith(base+'cmd/'))
      fetch(s.command_url+'?method=stop',{cache:'no-store',keepalive:true}).catch(()=>{})
  }
- let engine=storage.getItem('tvPlus.engine')||'vlc'
- if(!['vlc','exo','web'].includes(engine))engine='vlc'
+ let engine=storage.getItem('tvPlus.engine')||'auto'
+ if(!['auto','vlc','exo','web'].includes(engine))engine='auto'
  let hz=storage.getItem('tvPlus.hz')==='1', attached=false
  const defaultPreview=LampaTV.lowMemory()===true?0:350
  const delays=[100,350,700,1500,0]
@@ -53,15 +53,21 @@ function television(){
    if(!attached||closed||!chosen)return
    const r=scene.getBoundingClientRect()
    const clamp=x=>Math.min(1,Math.max(0,x))
-   const name=engine==='vlc'?'libVLC':'ExoPlayer'
+   const name=(actual==='vlc'?'libVLC':'ExoPlayer')+sourceLabel()
    LampaTV.layout(clamp(r.left/innerWidth),clamp(r.top/innerHeight),
      clamp(r.width/innerWidth),clamp(r.height/innerHeight),full,hz,
      (full?chosen.num+'  '+chosen.name+'    ':'')+name+(full?'    → Плеер':''))
  }
  window.tvStatus=(ticket,value)=>{
    if(ticket!==token||closed||!attached)return
+   if(value==='buffering'){
+     if(status==='live'&&attempt+1<currentChannel.streams.length&&!stallTimer)
+       stallTimer=setTimeout(()=>window.tvStatus(ticket,'failed'),18000)
+     return
+   }
+   clearTimeout(stallTimer);stallTimer=null
    clearTimeout(timer)
-   if(value==='failed'){stop();state(playing,'failed')}
+   if(value==='failed')fallback()
    else state(playing,'live')
  }
  window.tvOption=async(command,value)=>{
@@ -78,9 +84,9 @@ function television(){
        storage.setItem('aceTV.m3u',s)
        full=false;left=false;start(s,storage.getItem('aceTV.prefs'),false)
      }catch(e){
-       if(!closed)Lampa.Noty.show('Проверьте адрес и формат плейлиста AceServe')
+       if(!closed)Lampa.Noty.show('Проверьте адрес и формат плейлиста M3U')
      }
-   }else if(command==='engine'&&['vlc','exo','web'].includes(value)){
+   }else if(command==='engine'&&['auto','vlc','exo','web'].includes(value)){
      engine=value;storage.setItem('tvPlus.engine',engine)
      if(chosen)tune(chosen)
    }else if(command==='preview'){
@@ -92,13 +98,13 @@ function television(){
      if(cacheMs===Number(value))return
      cacheMs=Number(value)
      storage.setItem('tvPlus.cache',String(cacheMs))
-     if(engine==='vlc'&&chosen)tune(chosen)
+     if(actual==='vlc'&&chosen)tune(chosen)
    }else if(command==='guide'){
      enabled=!enabled
      storage.setItem('tvPlus.guide',enabled?'1':'0')
      showGuide();loadGuide()
    }else if(command==='reset'){
-     engine='vlc';hz=false;preview=defaultPreview;cacheMs=900
+     engine='auto';hz=false;preview=defaultPreview;cacheMs=900
      for(const name of ['engine','hz','preview','delay','cache'])storage.removeItem('tvPlus.'+name)
      if(chosen)tune(chosen)
    }else if(command==='refresh'){
@@ -109,23 +115,38 @@ function television(){
  function stop(){
    if(attached){attached=false;LampaTV.close()}
    ++token
-   clearTimeout(timer);clearTimeout(stallTimer);clearInterval(progressTimer)
+   clearTimeout(timer);clearTimeout(stallTimer);stallTimer=null;clearInterval(progressTimer)
    if(media){media.onplaying=media.onerror=media.onended=media.onwaiting=null;media.muted=true;media.pause()}
    if(instance){try{instance.destroy()}catch(e){}instance=null}
    if(media){media.removeAttribute('src');media.load();media.remove();media=null}
    release(session);session=null
  }
+ let attempt=0,actual='',currentChannel=null
+ function sourceLabel(){
+   const streams=currentChannel&&currentChannel.streams
+   return streams?' · '+streams[attempt].kind+(streams.length>1?' · '+(attempt+1)+'/'+streams.length:''):''
+ }
+ function fallback(){
+   if(!closed&&currentChannel&&chosen&&chosen.id===playing&&attempt+1<currentChannel.streams.length){
+     attempt++
+     state(playing,'loading')
+     scene.querySelector('#state').textContent='Резервный источник'+sourceLabel()
+     connect(playing)
+   }else{stop();state(playing,'failed')}
+ }
  async function connect(id,retry=false){
-   // Keep the requested display mode during native channel changes.
-   if(id&&!closed&&engine!=='web'&&attached)attached=false
+   const spec=id&&currentChannel&&currentChannel.streams[attempt]
+   actual=spec?pickEngine(engine,spec):''
+   if(spec&&!closed&&!document.hidden&&actual!=='web'&&attached)attached=false
    stop()
-   if(!id||closed||document.hidden)return
-   if(engine!=='web'){
+   if(!spec||closed||document.hidden)return
+   if(actual!=='web'){
      attached=true
      const ticket=token
-     LampaTV.play(id,engine,ticket,cacheMs)
+     const arg=spec.query==='id='+spec.key?spec.key:JSON.stringify(spec)
+     LampaTV.play(arg,actual,ticket,cacheMs)
      place()
-     timer=setTimeout(()=>window.tvStatus(ticket,'failed'),35000)
+     timer=setTimeout(()=>window.tvStatus(ticket,'failed'),spec.query?35000:15000)
      return
    }
    const gen=token,v=media=document.createElement('video'),since=performance.now()
@@ -146,7 +167,7 @@ function television(){
        play()
        return
      }
-     stop();state(id,'failed')
+     fallback()
    }
    function play(){
      const p=v.play()
@@ -163,20 +184,23 @@ function television(){
    v.onwaiting=()=>{if(started)waiting()}
    v.onplaying=()=>{
      if(gen!==token)return
-     clearTimeout(timer);clearTimeout(stallTimer);clearInterval(progressTimer)
+     clearTimeout(timer);clearTimeout(stallTimer);stallTimer=null;clearInterval(progressTimer)
      state(id,'live')
      if(!started)report('play '+Math.round(performance.now()-since)+' '+v.videoWidth+'x'+v.videoHeight+' native='+native)
      started=true
    }
    v.onerror=()=>{if(!instance)fail('media')}
    v.onended=()=>fail('end')
-   timer=setTimeout(()=>{if(gen===token){stop();state(id,'failed')}},44000)
+   timer=setTimeout(()=>{if(gen===token)fallback()},44000)
    try{
-     const pid=String(Date.now()%1000000000)
-     const r=await fetch(base+'manifest.m3u8?format=json&pid='+pid+'&live_buffer=3&transcode_audio=1&id='+id,{cache:'no-store'})
-     const s=(await r.json()).response
-     if(!s||!s.playback_url.startsWith(base+'m/'))throw Error('session')
-     if(gen!==token){release(s);return}
+     let s={playback_url:spec.url}
+     if(spec.query){
+       const query=spec.query.includes('&pid=')?spec.query:spec.query+'&pid='+String(Date.now()%1000000000)
+       const r=await fetch(base+'manifest.m3u8?format=json&live_buffer=3&transcode_audio=1&'+query,{cache:'no-store'})
+       s=(await r.json()).response
+       if(!s||!s.playback_url.startsWith(base+'m/'))throw Error('session')
+       if(gen!==token){release(s);return}
+     }
      session=s
      if(s.stat_url&&s.stat_url.startsWith(base+'stat/')){
        progressTimer=setInterval(async()=>{
@@ -240,7 +264,7 @@ function television(){
  const bridge={
    save(s){try{storage.setItem('aceTV.prefs',s)}catch(e){}},
    close,
-   tune(id){connect(id,false)},
+   tune(id){currentChannel=chosen;attempt=0;connect(id,false)},
    expand(f){
      if(attached)place()
      if(media&&media.muted===f){media.muted=!f;report('full='+f+' time='+media.currentTime.toFixed(1))}
@@ -301,22 +325,59 @@ function attrMap(header){
   header.replace(/([\w-]+)\s*=\s*"([^"]*)"/g,(_,k,v)=>{values[k.toLowerCase()]=v.trim()})
   return values
 }
+function streamSpec(line,opts,hint){
+  if(line.length>4096||/[\x00-\x1f\\]/.test(line))return
+  const ace=line.match(/^(?:acestream:\/\/|http:\/\/(?:127\.0\.0\.1|localhost):6878\/ace\/getstream\?(id|infohash)=)([a-f0-9]{40})(?:&pid=(\d{1,10}))?$/i)
+  if(ace){
+    const type=(ace[1]||'id').toLowerCase(), hash=ace[2].toLowerCase()
+    const query=type+'='+hash+(ace[3]?'&pid='+ace[3]:'')
+    return {url:'http://127.0.0.1:6878/ace/getstream?'+query,kind:'AceServe',query,
+      key:type==='id'?hash:'infohash:'+hash}
+  }
+  try{
+    const u=new URL(line)
+    if(!['http:','https:','rtsp:'].includes(u.protocol)||!u.hostname||u.username||u.password||
+       /^(localhost|127\.|0\.|\[::1\])/.test(u.hostname))return
+    const path=u.pathname.toLowerCase()
+    const kind=u.protocol==='rtsp:'?'RTSP':hint==='hls'||path.endsWith('.m3u8')?'HLS':
+      hint==='dash'||path.endsWith('.mpd')?'DASH':hint==='ts'||path.endsWith('.ts')?'TS':'HTTP'
+    return {url:u.href,kind,key:u.href,...opts}
+  }catch(e){}
+}
+function pickEngine(pref,s){
+  if(pref==='web'&&(s.query||s.kind==='HLS'&&!s.ua&&!s.ref))return 'web'
+  if(pref==='vlc'||pref==='exo')return pref
+  return ['HLS','DASH'].includes(s.kind)?'exo':'vlc'
+}
 function parse(s){
-  const items=[],seen=new Set()
-  let name='',fields={},header={}
+  const items=[],seen=new Map()
+  let name='',fields={},header={},opts={}
   for(let line of s.split(/\r?\n/)){
     line=line.trim()
     if(/^#EXTM3U(?:\s|$)/.test(line)){header=attrMap(line);continue}
     if(line.startsWith('#EXTINF:')){
+      opts={}
       const parts=line.match(/^#EXTINF:((?:"[^"]*"|[^",])*)\s*,(.*)$/)
       fields=attrMap(parts?parts[1]:'')
       name=parts?parts[2].trim():''
       continue
     }
+    const option=line.match(/^#EXTVLCOPT:http-(user-agent|referrer|referer)=([\x20-\x7e]{1,512})$/i)
+    if(option){
+      if(option[1].toLowerCase()==='user-agent')opts.ua=option[2]
+      else if(/^https?:\/\/\S+$/i.test(option[2]))opts.ref=option[2]
+    }
     if(!line||line.startsWith('#'))continue
-    const m=line.match(/^http:\/\/127\.0\.0\.1:6878\/ace\/getstream\?id=([0-9a-f]{40})$/i)
-    if(m&&name&&!seen.has(m[1])){
-      seen.add(m[1])
+    const stream=streamSpec(line,opts,fields['x-format'])
+    if(stream&&name){
+      const groupKey=fields['x-channel-id']
+      const id=groupKey?'group:'+groupKey:stream.key
+      const prior=seen.get(id)
+      if(prior){
+        if(groupKey&&!prior.streams.some(x=>x.url===stream.url))prior.streams.push(stream)
+        name=''
+        continue
+      }
       const tag=(name.match(/\[([^\]]+)\]$/)||[])[1]
       const title=name.replace(/\s*\[[^\]]+\]$/,'').trim()||name
       const tags=(fields['group-title']||'').split(';').map(t=>t.trim()).filter(Boolean)
@@ -330,8 +391,9 @@ function parse(s){
       }catch(e){}
       const ch=fields['tvg-chno'],guideId=fields['tvg-id']||'',alias=fields['x-guide']||''
       const source=alias?(header['x-guide-'+alias.toLowerCase()]||alias):(header['x-tvg-url']||header['url-tvg']||'')
-      items.push({id:m[1],name:title,group:tags[0],tags,logo,image,color,source,guideId,
+      items.push({id,streams:[stream],name:title,group:tags[0],tags,logo,image,color,source,guideId,
         num:/^[1-9]\d{0,3}$/.test(ch)?Number(ch):items.length+1})
+      seen.set(id,items[items.length-1])
     }
     name=''
   }
@@ -567,13 +629,13 @@ function render(){
     groups.slice(gt,gt+9).map((g,j)=>{let i=j+gt;return '<div class="cat '+(left&&cursor===i?'focus':i===group?'selected':'')+'" data-cat="'+i+'">'+icon(i<2?i:5)+esc(g)+'</div>'}).join('')+
     '</aside><div><div class="label">Каналы · '+items.length+'</div>'+
     items.slice(top,top+9).map((a,j)=>'<div data-row="'+(j+top)+'" class="row '+(a===d?(left?'selected':'focus'):'')+'"><span class="num">'+a.num+'</span><b class="logo" style="background:'+a.color+'"><span>'+esc(a.logo)+'</span></b><div class="names"><strong>'+esc(a.name)+'</strong><div class="onair"></div></div><span class="star">'+(fav.has(a.id)?'★':'')+'</span></div>').join('')+
-    '</div><article>'+(d?'<h1>'+esc(d.name)+'</h1><div class="line">'+esc(d.group)+' · AceServe · ← ← настройки</div><div id="guide"></div>'+(offline?'<p>Сохранённый плейлист</p>':''):'<h1>'+(all.length?'Пока нет избранных каналов':'Нет доступных каналов')+'</h1><p>'+(all.length?'В общем списке нажмите → на нужном канале.':'Проверьте плейлист AceServe.')+'</p>')+
+    '</div><article>'+(d?'<h1>'+esc(d.name)+'</h1><div class="line">'+esc(d.group)+' · '+d.streams[0].kind+(d.streams.length>1?' + '+(d.streams.length-1)+' рез.':'')+' · ← ← настройки</div><div id="guide"></div>'+(offline?'<p>Сохранённый плейлист</p>':''):'<h1>'+(all.length?'Пока нет избранных каналов':'Нет доступных каналов')+'</h1><p>'+(all.length?'В общем списке нажмите → на нужном канале.':'Проверьте плейлист M3U.')+'</p>')+
     '</article></section><footer><span><kbd>OK</kbd>'+(left?'Выбрать группу':status==='failed'&&playing===(d&&d.id)?'Повторить':'На весь экран')+'</span>'+
     (d&&!left?'<span><kbd>→</kbd>'+(fav.has(d.id)?'Убрать из избранного':'В избранное')+'</span>':'')+
     '<span><kbd>↑ ↓</kbd>'+(left?'Группы':'Каналы')+'</span><span><kbd>Назад</kbd>В Lampa</span></footer>'
   time();drawLogos();showGuide();loadGuide()
   clearTimeout(pending)
-  if(!d || playing!==d.id || (!full&&!preview)){
+  if(!d || playing!==d.id || (!full&&!preview) || (currentChannel&&currentChannel!==d&&JSON.stringify(currentChannel.streams)!==JSON.stringify(d.streams))){
     if(!d||full||!playing||!preview)tune(d)
     else pending=setTimeout(()=>tune(d),preview)
   }else if(bridge)bridge.expand(full)
@@ -599,7 +661,7 @@ function key(k){
   if(k==='ok'&&chosen&&!left&&playing===chosen.id&&status==='failed'){tune(chosen);return}
   if(full||k==='external'){
     if(k==='external'&&chosen){
-      const url=base+'getstream?id='+chosen.id
+      const url=(chosen.streams[chosen.id===playing?attempt:0]||chosen.streams[0]).url
       if(!window.AndroidJS||typeof AndroidJS.openPlayer!=='function'){
         info.textContent='Внешний плеер недоступен';info.className='on';return
       }

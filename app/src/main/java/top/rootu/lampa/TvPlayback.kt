@@ -78,7 +78,7 @@ class TvPlayback(private val activity: MainActivity) {
                 inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
             }
             val prompt = android.app.AlertDialog.Builder(activity)
-                .setTitle("Адрес плейлиста AceServe (HTTPS)")
+                .setTitle("Адрес плейлиста M3U (HTTPS)")
                 .setView(field)
                 .setPositiveButton("Загрузить", null)
                 .setNegativeButton("Отмена", null).show()
@@ -95,8 +95,8 @@ class TvPlayback(private val activity: MainActivity) {
             }
         }
         if (first) playlist() else {
-            val names = arrayOf("libVLC · встроенный", "ExoPlayer · встроенный", "WebView (HLS)")
-            val engines = arrayOf("vlc", "exo", "web")
+            val names = arrayOf("libVLC · встроенный", "ExoPlayer · встроенный", "WebView (HLS)", "Авто · по формату")
+            val engines = arrayOf("vlc", "exo", "web", "auto")
             val display = activity.window.windowManager.defaultDisplay
             val rate = display.mode.refreshRate.roundToInt()
             val frequency = when {
@@ -119,8 +119,8 @@ class TvPlayback(private val activity: MainActivity) {
                 .setTitle("Телеканалы · экран сейчас $rate Гц")
                 .setItems(choices.toTypedArray()) { _, i ->
                     when (i) {
-                        in 0..2 -> result("engine", engines[i])
-                        3 -> {
+                        in 0..3 -> result("engine", engines[i])
+                        4 -> {
                             val delays = listOf(100, 350, 700, 1500, 0)
                             val labels = delays.map { if (it == 0) "Выкл · запуск по OK" else "$it мс" }
                             dialog = android.app.AlertDialog.Builder(activity)
@@ -130,8 +130,8 @@ class TvPlayback(private val activity: MainActivity) {
                                     result("preview", delays[index].toString())
                                 }.show()
                         }
-                        4 -> if (current != "web" && mode50() != null) result("refresh")
-                        5 -> {
+                        5 -> if (current != "web" && mode50() != null) result("refresh")
+                        6 -> {
                             val labels = cacheOptions.map { ms ->
                                 when (ms) {
                                     400 -> "400 мс · минимальный"
@@ -146,11 +146,11 @@ class TvPlayback(private val activity: MainActivity) {
                                     result("cache", cacheOptions[index].toString())
                                 }.show()
                         }
-                        6 -> diagnostics(current)
-                        7 -> result("external")
-                        8 -> playlist()
-                        9 -> result("guide")
-                        10 -> result("reset")
+                        7 -> diagnostics(current)
+                        8 -> result("external")
+                        9 -> playlist()
+                        10 -> result("guide")
+                        11 -> result("reset")
                     }
                 }.show()
         }
@@ -174,7 +174,7 @@ class TvPlayback(private val activity: MainActivity) {
                 fun show(body: String) {
                     if (report.isShowing) report.setMessage("Экран · %.2f Гц\n%s".format(rate, body))
                 }
-                if (engine == "web") {
+                if (engine == "web" && exo == null && vlc == null) {
                     web?.evaluateJavascript("window.tvWebReport && window.tvWebReport()") { json ->
                         show(runCatching { org.json.JSONArray("[$json]").getString(0) }
                             .getOrDefault("Нет данных"))
@@ -236,9 +236,43 @@ class TvPlayback(private val activity: MainActivity) {
             accepts(web?.url)) action()
     }
 
+    private data class Stream(val uri: Uri, val mime: String?, val headers: Map<String, String>)
+
+    private fun parseStream(raw: String): Stream {
+        require(raw.length <= 16000)
+        val spec = if (raw.matches(Regex("[a-fA-F0-9]{40}"))) {
+            org.json.JSONObject().put("url", "http://127.0.0.1:6878/ace/getstream?id=$raw")
+        } else org.json.JSONObject(raw)
+        val url = spec.getString("url")
+        require(url.length <= 4096 && url.none { it <= ' ' || it == '\\' })
+        val uri = Uri.parse(url)
+        val host = requireNotNull(uri.host)
+        require(host.isNotBlank() && uri.userInfo == null && uri.scheme in setOf("https", "http", "rtsp"))
+        val ace = url.matches(Regex("""http://127\.0\.0\.1:6878/ace/getstream\?(id|infohash)=[a-fA-F0-9]{40}(&pid=\d{1,10})?"""))
+        require(ace || (!host.startsWith("127.") && host.lowercase() !in setOf("localhost","0.0.0.0","::1","[::1]")))
+        val mime = when {
+            ace || spec.optString("kind") == "TS" -> MimeTypes.VIDEO_MP2T
+            uri.scheme == "rtsp" -> MimeTypes.APPLICATION_RTSP
+            spec.optString("kind") == "DASH" -> MimeTypes.APPLICATION_MPD
+            spec.optString("kind") == "HLS" -> MimeTypes.APPLICATION_M3U8
+            else -> null
+        }
+        val headers = mutableMapOf<String, String>()
+        if (!ace && uri.scheme != "rtsp") {
+            for ((key, name) in mapOf("ua" to "User-Agent", "ref" to "Referer")) {
+                val value = spec.optString(key)
+                if (value.isEmpty()) continue
+                require(value.length <= 512 && value.all { it in ' '..'~' })
+                if (key == "ref") require(value.startsWith("https://") || value.startsWith("http://"))
+                headers[name] = value
+            }
+        }
+        return Stream(uri, mime, headers)
+    }
+
     @JavascriptInterface
     fun play(id: String, engine: String, ticket: Int, cache: Int) {
-        if (!id.matches(Regex("[a-fA-F0-9]{40}")) || engine !in listOf("vlc", "exo")) return
+        if (engine !in listOf("vlc", "exo")) return
         ui {
             releaseVideo()
             val current = generation
@@ -257,11 +291,14 @@ class TvPlayback(private val activity: MainActivity) {
                 layer = box
                 activity.findViewById<FrameLayout>(android.R.id.content)
                     .addView(box, FrameLayout.LayoutParams(1, 1))
-                val uri = Uri.parse("http://127.0.0.1:6878/ace/getstream?id=$id")
+                val (uri, mime, headers) = parseStream(id)
                 if (engine == "exo") {
                     val surface = PlayerView(activity).apply { useController = false }
                     box.addView(surface)
-                    val player = ExoPlayer.Builder(activity).build()
+                    val http = androidx.media3.datasource.DefaultHttpDataSource.Factory()
+                        .setDefaultRequestProperties(headers)
+                    val sources = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(http)
+                    val player = ExoPlayer.Builder(activity).setMediaSourceFactory(sources).build()
                     exo = player
                     player.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
                         override fun onVideoDecoderInitialized(
@@ -274,14 +311,22 @@ class TvPlayback(private val activity: MainActivity) {
                     surface.player = player
                     player.volume = 0f
                     player.addListener(object : Player.Listener {
-                        override fun onRenderedFirstFrame() = notify("live")
+                        private var rendered = false
+                        override fun onRenderedFirstFrame() {
+                            rendered = true
+                            notify("live")
+                        }
                         override fun onPlayerError(error: PlaybackException) = notify("failed")
                         override fun onPlaybackStateChanged(state: Int) {
-                            if (state == Player.STATE_ENDED) notify("failed")
+                            when (state) {
+                                Player.STATE_ENDED -> notify("failed")
+                                Player.STATE_BUFFERING -> if (rendered) notify("buffering")
+                                Player.STATE_READY -> if (rendered) notify("live")
+                            }
                         }
                     })
                     player.setMediaItem(MediaItem.Builder().setUri(uri)
-                        .setMimeType(MimeTypes.VIDEO_MP2T).build())
+                        .setMimeType(mime).build())
                     player.prepare()
                     player.play()
                 } else {
@@ -294,16 +339,25 @@ class TvPlayback(private val activity: MainActivity) {
                     val player = MediaPlayer(lib)
                     vlc = player
                     player.attachViews(surface, null, false, false)
+                    var hasVideo = false
                     player.setEventListener { event ->
                         when (event.type) {
                             MediaPlayer.Event.Buffering -> if (generation == current) {
+                                val wasFull = buffering == 100
                                 buffering = event.buffering.toInt().coerceIn(0, 100)
+                                if (hasVideo && wasFull != (buffering == 100))
+                                    notify(if (buffering == 100) "live" else "buffering")
                             }
-                            MediaPlayer.Event.Vout -> if (event.voutCount > 0) notify("live")
+                            MediaPlayer.Event.Vout -> if (event.voutCount > 0) {
+                                hasVideo = true
+                                notify("live")
+                            }
                             MediaPlayer.Event.EncounteredError, MediaPlayer.Event.EndReached -> notify("failed")
                         }
                     }
                     val media = Media(lib, uri)
+                    headers["User-Agent"]?.let { media.addOption(":http-user-agent=$it") }
+                    headers["Referer"]?.let { media.addOption(":http-referrer=$it") }
                     media.setHWDecoderEnabled(true, false)
                     player.media = media
                     media.release()

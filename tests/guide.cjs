@@ -13,7 +13,7 @@ const sample = [
  '#EXTINF:-1,Legacy [RU]',stream('b'),
  '#EXTINF:-1 tvg-logo="javascript:alert(1)" group-title="Live",C',stream('c'),
  '#EXTINF:-1,Duplicate',stream('c'),
- '#EXTINF:-1,Invalid','http://example.org'
+ '#EXTINF:-1,Invalid','file:///invalid'
 ].join('\n')
 assert.deepEqual([...ctx.setup(sample)],['Все каналы','Избранное','UK','Live','Россия'])
 const all=ctx.choose(0)
@@ -50,3 +50,24 @@ assert.equal(pending,null)
 vm.runInNewContext('chosen=all[0];loadGuide()',ctx)
 pending()
 assert.deepEqual(calls,['cache https://example.org/feed.xml','network https://example.org/feed.xml'])
+const hash='f'.repeat(40)
+const formats=[
+ ['acestream://'+hash,'AceServe','vlc'],
+ ['http://127.0.0.1:6878/ace/getstream?infohash='+hash+'&pid=14','AceServe','vlc'],
+ ['http://example.org/1.ts','TS','vlc'],
+ ['https://example.org/2.m3u8?x=3','HLS','exo'],
+ ['https://example.org/manifest.mpd','DASH','exo'],
+ ['rtsp://example.org/stream','RTSP','vlc'],
+ ['https://example.org/live','HTTP','vlc']
+]
+for(const [url,kind,engine] of formats){
+ const spec=ctx.streamSpec(url,{},'')
+ assert.equal(spec.kind,kind)
+ assert.equal(ctx.pickEngine('auto',spec),engine)
+ for(const manual of ['vlc','exo'])assert.equal(ctx.pickEngine(manual,spec),manual)
+}
+assert.equal(ctx.streamSpec(formats[1][0],{},'').url,formats[1][0])
+assert.equal(ctx.streamSpec('https://example.org/live',{},'hls').kind,'HLS')
+for(const url of ['file:///test','javascript:alert(1)','http://127.0.0.1:6878/ace/getstream?id=x','https://a:b@example.org','acestream://xyz']){
+ assert.equal(ctx.streamSpec(url,{},''),undefined)
+}

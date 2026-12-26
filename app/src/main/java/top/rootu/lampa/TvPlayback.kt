@@ -42,8 +42,15 @@ class TvPlayback(private val activity: MainActivity) {
     private var savedMode: Int? = null
     private var dialog: android.app.AlertDialog? = null
 
+    private val lowRam = activity.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true
+
     @JavascriptInterface
-    fun settings(first: Boolean, current: String, hz: Boolean) = ui {
+    fun lowMemory(): Boolean = lowRam
+
+    private val cacheOptions = listOf(400, 900, 1800, 3000)
+
+    @JavascriptInterface
+    fun settings(first: Boolean, current: String, hz: Boolean, preview: Boolean, cache: Int) = ui {
         if (dialog?.isShowing == true) return@ui
         fun result(command: String, value: String = "") {
             val arg = org.json.JSONObject.quote(value)
@@ -75,17 +82,43 @@ class TvPlayback(private val activity: MainActivity) {
         if (first) playlist() else {
             val names = arrayOf("libVLC", "ExoPlayer", "WebView (HLS)")
             val engines = arrayOf("vlc", "exo", "web")
+            val display = activity.window.windowManager.defaultDisplay
+            val rate = display.mode.refreshRate.roundToInt()
+            val frequency = when {
+                current == "web" -> "Частота · управляет WebView"
+                mode50() == null -> "50 Гц недоступны при этом разрешении"
+                hz -> "На весь экран · запрос 50 Гц"
+                else -> "На весь экран · системная частота"
+            }
             val choices = names.mapIndexed { i, text ->
                 if (current == engines[i]) "✓  $text" else text
-            } + listOf("50 Гц на весь экран · " + if (hz) "вкл" else "выкл",
-                "Открыть во внешнем плеере", "Сменить плейлист")
-            dialog = android.app.AlertDialog.Builder(activity).setTitle("Телеканалы · Lampa TV+")
+            } + listOf(
+                "Предпросмотр · " + if (preview) "вкл" else "выкл",
+                frequency,
+                "Сетевой буфер libVLC · $cache мс",
+                "Открыть во внешнем плеере", "Сменить плейлист",
+                "Сбросить настройки плеера"
+            )
+            dialog = android.app.AlertDialog.Builder(activity)
+                .setTitle("Телеканалы · экран сейчас $rate Гц")
                 .setItems(choices.toTypedArray()) { _, i ->
                     when (i) {
                         in 0..2 -> result("engine", engines[i])
-                        3 -> result("refresh")
-                        4 -> result("external")
-                        5 -> playlist()
+                        3 -> result("preview")
+                        4 -> if (current != "web" && mode50() != null) result("refresh")
+                        5 -> {
+                            val labels = arrayOf("400 мс · минимальный", "900 мс · стандартный",
+                                "1800 мс", "3000 мс · большой запас")
+                            dialog = android.app.AlertDialog.Builder(activity)
+                                .setTitle("Сетевой буфер libVLC")
+                                .setSingleChoiceItems(labels, cacheOptions.indexOf(cache)) { picker, index ->
+                                    picker.dismiss()
+                                    result("cache", cacheOptions[index].toString())
+                                }.show()
+                        }
+                        6 -> result("external")
+                        7 -> playlist()
+                        8 -> result("reset")
                     }
                 }.show()
         }
@@ -103,7 +136,7 @@ class TvPlayback(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
-    fun play(id: String, engine: String, ticket: Int) {
+    fun play(id: String, engine: String, ticket: Int, cache: Int) {
         if (!id.matches(Regex("[a-fA-F0-9]{40}")) || engine !in listOf("vlc", "exo")) return
         ui {
             releaseVideo()
@@ -145,7 +178,8 @@ class TvPlayback(private val activity: MainActivity) {
                 } else {
                     val surface = VLCVideoLayout(activity)
                     box.addView(surface)
-                    val lib = LibVLC(activity.applicationContext, arrayListOf("--network-caching=900"))
+                    val ms = cache.takeIf { it in cacheOptions } ?: 900
+                    val lib = LibVLC(activity.applicationContext, arrayListOf("--network-caching=$ms"))
                     library = lib
                     val player = MediaPlayer(lib)
                     vlc = player
@@ -200,16 +234,20 @@ class TvPlayback(private val activity: MainActivity) {
         }
     }
 
+    private fun mode50(): android.view.Display.Mode? {
+        val display = activity.window.windowManager.defaultDisplay
+        val mode = display.mode
+        return display.supportedModes.firstOrNull {
+            it.physicalWidth == mode.physicalWidth && it.physicalHeight == mode.physicalHeight &&
+                abs(it.refreshRate - 50f) < 0.1f
+        }
+    }
+
     private fun refresh(request50: Boolean) {
         val window = activity.window
         val params = window.attributes
         if (request50) {
-            val display = window.windowManager.defaultDisplay
-            val mode = display.mode
-            val match = display.supportedModes.firstOrNull {
-                it.physicalWidth == mode.physicalWidth && it.physicalHeight == mode.physicalHeight &&
-                    abs(it.refreshRate - 50f) < 0.1f
-            } ?: return
+            val match = mode50() ?: return
             if (savedMode == null) savedMode = params.preferredDisplayModeId
             params.preferredDisplayModeId = match.modeId
         } else {

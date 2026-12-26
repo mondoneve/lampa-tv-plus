@@ -23,7 +23,13 @@ function television(){
  let engine=storage.getItem('tvPlus.engine')||'vlc'
  if(!['vlc','exo','web'].includes(engine))engine='vlc'
  let hz=storage.getItem('tvPlus.hz')!=='0', attached=false
- function options(first=false){LampaTV.settings(first,engine,hz)}
+ const defaultPreview=LampaTV.lowMemory()!==true
+ const savedPreview=storage.getItem('tvPlus.preview')
+ let preview=savedPreview==null?defaultPreview:savedPreview==='1'
+ const caches=[400,900,1800,3000]
+ let cacheMs=Number(storage.getItem('tvPlus.cache'))
+ if(!caches.includes(cacheMs))cacheMs=900
+ function options(first=false){LampaTV.settings(first,engine,hz,preview,cacheMs)}
  function place(){
    if(!attached||closed||!chosen)return
    const r=scene.getBoundingClientRect()
@@ -31,7 +37,7 @@ function television(){
    const name=engine==='vlc'?'libVLC':'ExoPlayer'
    LampaTV.layout(clamp(r.left/innerWidth),clamp(r.top/innerHeight),
      clamp(r.width/innerWidth),clamp(r.height/innerHeight),full,hz,
-     (full?chosen.num+'  '+chosen.name+'    ':'')+name+'    → Плеер')
+     (full?chosen.num+'  '+chosen.name+'    ':'')+name+(full?'    → Плеер':''))
  }
  window.tvStatus=(ticket,value)=>{
    if(ticket!==token||closed||!attached)return
@@ -58,6 +64,19 @@ function television(){
    }else if(command==='engine'&&['vlc','exo','web'].includes(value)){
      engine=value;storage.setItem('tvPlus.engine',engine)
      if(chosen)tune(chosen)
+   }else if(command==='preview'){
+     preview=!preview
+     storage.setItem('tvPlus.preview',preview?'1':'0')
+     if(!full)render()
+   }else if(command==='cache'&&caches.includes(Number(value))){
+     if(cacheMs===Number(value))return
+     cacheMs=Number(value)
+     storage.setItem('tvPlus.cache',String(cacheMs))
+     if(engine==='vlc'&&chosen)tune(chosen)
+   }else if(command==='reset'){
+     engine='vlc';hz=true;preview=defaultPreview;cacheMs=900
+     for(const name of ['engine','hz','preview','cache'])storage.removeItem('tvPlus.'+name)
+     if(chosen)tune(chosen)
    }else if(command==='refresh'){
      hz=!hz;storage.setItem('tvPlus.hz',hz?'1':'0');place()
    }else if(command==='external'&&chosen)key('external')
@@ -76,11 +95,11 @@ function television(){
    // Keep the requested display mode during native channel changes.
    if(id&&!closed&&engine!=='web'&&attached)attached=false
    stop()
-   if(!id||closed)return
+   if(!id||closed||document.hidden)return
    if(engine!=='web'){
      attached=true
      const ticket=token
-     LampaTV.play(id,engine,ticket)
+     LampaTV.play(id,engine,ticket,cacheMs)
      place()
      timer=setTimeout(()=>window.tvStatus(ticket,'failed'),35000)
      return
@@ -179,7 +198,7 @@ function television(){
    C.toggle('menu')
  }
  function visibility(){
-   if(document.hidden)stop()
+   if(document.hidden){clearTimeout(pending);stop()}
    else if(!closed&&chosen)tune(chosen)
  }
  function capture(e){
@@ -295,6 +314,15 @@ function state(id,value){
   scene.querySelector('#state').textContent=({loading:'Подключение к эфиру…',failed:'Нет сигнала\nOK — повторить · ↑ ↓ — другой канал',idle:'Выберите канал',demo:'Предпросмотр интерфейса · без эфира'})[value]||''
 }
 function tune(d){
+  clearTimeout(pending)
+  if(d&&!full&&!preview){
+    stop()
+    playing=null
+    state(null,'idle')
+    scene.querySelector('#state').textContent='Предпросмотр выключен · OK — смотреть'
+    save()
+    return
+  }
   playing=d?d.id:null
   state(playing,d?(bridge?'loading':'demo'):'idle')
   if(bridge)bridge.tune(playing||'',full)
@@ -316,8 +344,8 @@ function render(){
     '<span><kbd>↑ ↓</kbd>'+(left?'Группы':'Каналы')+'</span><span><kbd>Назад</kbd>В Lampa</span></footer>'
   time()
   clearTimeout(pending)
-  if(!d || playing!==d.id){
-    if(!d||full||!playing)tune(d)
+  if(!d || playing!==d.id || (!full&&!preview)){
+    if(!d||full||!playing||!preview)tune(d)
     else pending=setTimeout(()=>tune(d),350)
   }else if(bridge)bridge.expand(full)
   clearTimeout(hide)

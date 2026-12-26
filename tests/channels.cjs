@@ -1,7 +1,7 @@
 // Run with node tests/channels.cjs. No network, TV or credentials needed.
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict')
 const code = fs.readFileSync('app/src/main/assets/channels.js','utf8')
-async function run(cached) {
+async function run(cached, low=false) {
  const calls=[], events={}, data={}, nodes={}
  const ids=['a','b'].map(c=>c.repeat(40))
  const playlist=ids.map((id,i)=>'#EXTINF:-1,Channel '+i+' [RU]\nhttp://127.0.0.1:6878/ace/getstream?id='+id).join('\n')
@@ -9,10 +9,10 @@ async function run(cached) {
  const el=()=>({style:{setProperty(){}},attachShadow(){return this},remove(){},appendChild(){},
    querySelector(s){return nodes[s]??=el()},getBoundingClientRect(){return {width:700,height:400,left:100,top:50}}})
  const ctx={fetch:async()=>({ok:true,text:async()=>playlist}),document:{createElement:el,body:el(),addEventListener(){},removeEventListener(){},querySelector(){return null}},
-   innerWidth:1600,innerHeight:900,localStorage:{getItem:k=>data[k],setItem:(k,v)=>data[k]=v},
+   innerWidth:1600,innerHeight:900,localStorage:{getItem:k=>data[k],setItem:(k,v)=>data[k]=v,removeItem:k=>delete data[k]},
    setInterval(){},clearInterval(){},setTimeout(){},clearTimeout(){},AbortController,URL,console,
    addEventListener:(k,f)=>events[k]=f, removeEventListener(){},
-   Lampa:{Controller:{add(){},toggle(){}}},LampaTV:new Proxy({},{get:(_,cmd)=>(...args)=>calls.push([cmd,...args])})}
+   Lampa:{Controller:{add(){},toggle(){}}},LampaTV:new Proxy({},{get:(_,cmd)=>cmd==='lowMemory'?()=>low:(...args)=>calls.push([cmd,...args])})}
  ctx.window=ctx
  vm.runInNewContext(code.replace('let active=false','window.openTV=television;let active=false'),ctx)
  ctx.openTV()
@@ -22,6 +22,33 @@ async function run(cached) {
    assert.equal(last('settings')[1],true)
    await ctx.tvOption('playlist','https://example.com/public.m3u')
    assert.equal(data['aceTV.m3u'],playlist)
+ }
+ if(low){
+   assert.equal(last('play'),undefined)
+   key('ArrowDown')
+   key('ArrowRight')
+   assert.equal(last('play'),undefined)
+   key('Enter')
+   assert.equal(last('play')[1],ids[1])
+   assert.equal(last('play')[4],900)
+   await ctx.tvOption('cache','1800')
+   assert.equal(last('play')[4],1800)
+   await ctx.tvOption('cache','-10')
+   assert.equal(data['tvPlus.cache'],'1800')
+   key('Escape')
+   assert.equal(calls.at(-1)[0],'close')
+   key('ArrowLeft');key('ArrowLeft')
+   assert.equal(last('settings')[4],false)
+   await ctx.tvOption('preview')
+   assert.equal(last('play')[4],1800)
+   assert.equal(last('layout')[5],false)
+   await ctx.tvOption('reset')
+   assert.equal(calls.at(-1)[0],'close')
+   assert.equal(data['tvPlus.cache'],undefined)
+   assert.deepEqual(JSON.parse(data['aceTV.prefs']).fav,[ids[1]])
+   assert.ok(data['aceTV.m3u'])
+   key('Escape')
+   return
  }
  assert.equal(last('play')[1],ids[0])
  assert.equal(last('layout')[5],false)
@@ -54,4 +81,4 @@ async function run(cached) {
  assert.equal(calls.at(-1)[0],'close')
  assert.equal(ctx.tvStatus,undefined)
 }
-Promise.all([run(false),run(true)]).then(()=>console.log('Channel navigation, preview, stale events, preferences and teardown passed'))
+Promise.all([run(false),run(true),run(true,true)]).then(()=>console.log('Channel navigation, preview, stale events, preferences and teardown passed'))

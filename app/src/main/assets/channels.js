@@ -321,12 +321,14 @@ function television(){
        if(!cache)start(s,prefs,false)
        else if(s.trim()!==cache.trim()){
          const updated=parse(s)
-         if(updated.length&&(!chosen||updated.some(a=>a.id===chosen.id))){
+         const previousId=chosen&&resolveId(updated,chosen.id)
+         if(updated.length&&(!chosen||updated.some(a=>a.id===previousId))){
+           fav=new Set([...fav].map(id=>resolveId(updated,id)))
            const prev=chosen,groupName=groups[group],pos=groups[cursor]
            all=updated;groups=categories()
            group=Math.max(0,groups.indexOf(groupName));cursor=Math.max(0,groups.indexOf(pos))
-           if(prev&&!list().some(d=>d.id===prev.id))group=cursor=0
-           row=prev?Math.max(0,list().findIndex(d=>d.id===prev.id)):0
+           if(prev&&!list().some(d=>d.id===previousId))group=cursor=0
+           row=prev?Math.max(0,list().findIndex(d=>d.id===previousId)):0
            render()
          }
        }
@@ -380,6 +382,12 @@ function pickEngine(pref,s){
   if(pref==='vlc'||pref==='exo')return pref
   return ['HLS','DASH'].includes(s.kind)?'exo':'vlc'
 }
+const deferFhd=typeof LampaTV!=='undefined'&&typeof LampaTV.belowFullHd==='function'&&LampaTV.belowFullHd()===true
+function resolveId(items,id){
+  if(!id||items.some(d=>d.id===id))return id
+  const match=items.find(d=>d.streams.some(s=>s.key===id))
+  return match?match.id:id
+}
 function parse(s){
   const items=[],seen=new Map()
   let name='',fields={},header={},opts={}
@@ -403,6 +411,8 @@ function parse(s){
     if(stream&&name){
       const groupKey=fields['x-channel-id']
       if(groupKey){
+        const height=fields['x-channel-height']
+        if(/^[1-9][0-9]{0,4}$/.test(height))stream.height=Number(height)
         const value=fields['x-channel-priority']
         if(/^[+-]?\d+$/.test(value)&&Number.isSafeInteger(Number(value)))stream.priority=Number(value)
       }
@@ -436,8 +446,9 @@ function parse(s){
   for(const item of items){
     if(item.streams.length<2)continue
     const ranked=item.streams.map((stream,index)=>({stream,index,
+      deferred:deferFhd&&stream.height>=1080?1:0,
       rank:stream.priority===undefined?Infinity:stream.priority}))
-    ranked.sort((a,b)=>a.rank===b.rank?a.index-b.index:a.rank-b.rank)
+    ranked.sort((a,b)=>a.deferred-b.deferred||a.rank-b.rank||a.index-b.index)
     const urls=new Set()
     item.streams=[]
     for(const {stream} of ranked){
@@ -631,7 +642,8 @@ function list(){return group===0?all:all.filter(d=>group===1?fav.has(d.id):d.tag
 function start(text,prefs,cached){
   all=parse(text);offline=cached
   let p=JSON.parse(prefs||'{}')
-  fav=new Set(p.fav||[])
+  fav=new Set((p.fav||[]).map(id=>resolveId(all,id)))
+  p.last=resolveId(all,p.last)
   groups=categories()
   group=cursor=Math.max(0,groups.indexOf(p.group))
   if(!list().length)group=cursor=0

@@ -81,3 +81,13 @@ assert.equal(ranked[0].num,20)
 assert.deepEqual(Array.from(ranked[0].streams,s=>s.url),[7,5,1,2,3,0,4,6].map(i=>'https://example.org/'+i+'.ts'))
 assert.equal(ranked[0].streams[2].priority,1)
 console.log('Source ranking, ties, duplicate URLs and metadata passed')
+const qualityList=[[1080,10],[720,20],[null,30],[450,50],[2160,5],[576,null]].map(([h,p],i)=>
+  '#EXTINF:-1 x-channel-id="snow" '+(h?'x-channel-height="'+h+'" ':'')+(p?'x-channel-priority="'+p+'"':'')+',Snow\nhttps://example.org/'+i+'.m3u8').join('\n')
+for(const low of [true,false]){
+ const screen={URL,LampaTV:{belowFullHd:()=>low},window:{}}
+ vm.runInNewContext(code,screen)
+ const items=screen.parse(qualityList)
+ assert.deepEqual(Array.from(items[0].streams,s=>s.height),low?[720,undefined,450,576,2160,1080]:[2160,1080,720,undefined,450,576])
+ assert.equal(screen.resolveId(items,'https://example.org/1.m3u8'),'group:snow')
+ assert.equal(screen.parse(qualityList.split('\n').slice(0,2).join('\n'))[0].streams.length,1)
+}

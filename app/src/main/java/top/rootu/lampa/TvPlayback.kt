@@ -62,6 +62,15 @@ class TvPlayback(private val activity: MainActivity) {
     @JavascriptInterface
     fun lowMemory(): Boolean = lowRam
 
+    // Check every output mode, including those above the current UI resolution.
+    @JavascriptInterface
+    fun belowFullHd(): Boolean = runCatching {
+        val modes = activity.windowManager.defaultDisplay.supportedModes
+        modes.isNotEmpty() && modes.all { it.physicalWidth > 0 && it.physicalHeight > 0 } &&
+            modes.none { maxOf(it.physicalWidth, it.physicalHeight) >= 1920 &&
+                minOf(it.physicalWidth, it.physicalHeight) >= 1080 }
+    }.getOrDefault(false)
+
     private val cacheRange = 1..60000
 
     @JavascriptInterface

@@ -216,7 +216,10 @@ function television(){
    window.removeEventListener('keyup',capture,true)
    document.removeEventListener('visibilitychange',visibility)
    window.removeEventListener('resize',place)
-   clearTimeout(guideTimer);delete window.tvGuide;logoPool.clear()
+   clearTimeout(guideTimer);delete window.tvGuide
+   for(const e of logoPool.values())if(e.src.startsWith('blob:'))URL.revokeObjectURL(e.src)
+   logoPool.clear()
+   if(logoDB){pruneLogos();logoDB.then(db=>{if(db)db.close()})}
    delete window.tvWebReport
    delete window.tvStatus
    delete window.tvOption
@@ -337,6 +340,89 @@ function categories(){
   all.forEach(d=>d.tags.forEach(t=>names.add(t)))
   return Array.from(names)
 }
+const logoWeek=7*86400000
+let logoDB
+function openLogos(){
+  if(!logoDB)logoDB=new Promise(resolve=>{
+    if(!window.indexedDB)return resolve(null)
+    const req=window.indexedDB.open('tvPlusChannelLogos',1)
+    req.onupgradeneeded=()=>req.result.createObjectStore('pictures')
+    req.onerror=req.onblocked=()=>resolve(null)
+    req.onsuccess=()=>{
+      const db=req.result
+      db.onversionchange=()=>db.close()
+      resolve(db)
+    }
+  }).catch(()=>null)
+  return logoDB
+}
+async function logoFile(url,entry){
+  try{
+    const db=await openLogos()
+    if(!db)return
+    return await new Promise(resolve=>{
+      const tx=db.transaction('pictures',entry?'readwrite':'readonly')
+      const store=tx.objectStore('pictures')
+      const request=entry?store.put(entry,url):store.get(url)
+      tx.oncomplete=()=>resolve(request.result)
+      tx.onabort=tx.onerror=()=>resolve()
+    })
+  }catch(e){return undefined}
+}
+function pruneLogos(){
+  if(!logoDB)return
+  logoDB.then(db=>{
+    if(!db)return
+    const keep=new Set(all.map(d=>d.image))
+    const req=db.transaction('pictures','readwrite').objectStore('pictures').openCursor()
+    req.onsuccess=()=>{
+      const c=req.result
+      if(!c)return
+      if(!keep.has(c.key)&&Date.now()-c.value.saved>30*86400000)c.delete()
+      c.continue()
+    }
+  }).catch(()=>{})
+}
+async function downloadLogo(url){
+  const cancel=new AbortController()
+  const timer=setTimeout(()=>cancel.abort(),10000)
+  try{
+    const opts={cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:cancel.signal}
+    let response
+    try{response=await fetch(url,opts)}
+    catch(e){
+      // EPG.ONE redirects its PNGs to a CORS-enabled HTTP mirror.
+      if(location.protocol!=='http:'||!/^https:\/\/epg\.one\/img2\/\d+\.png$/.test(url))throw e
+      response=await fetch('http://ru.epg.one'+new URL(url).pathname,opts)
+    }
+    if(!response.ok||Number(response.headers.get('content-length'))>1500000)throw Error('Image unavailable')
+    const blob=await response.blob()
+    if(!blob.size||blob.size>1500000||!blob.type.startsWith('image/'))throw Error('Invalid image')
+    const probe=new Image()
+    const src=URL.createObjectURL(blob)
+    try{
+      await new Promise((ok,fail)=>{probe.onload=ok;probe.onerror=fail;probe.src=src})
+    }finally{URL.revokeObjectURL(src)}
+    return blob
+  }finally{clearTimeout(timer)}
+}
+async function loadLogo(url,display){
+  const old=await logoFile(url)
+  if(old&&old.blob){
+    display(old.blob)
+    const age=Date.now()-old.saved
+    if(age>=0&&age<logoWeek)return
+  }
+  if(closed)return
+  try{
+    const blob=await downloadLogo(url)
+    display(blob)
+    await logoFile(url,{saved:Date.now(),blob})
+  }catch(e){
+    // Hosts that disallow cross-origin reads can still serve a regular image.
+    if(!old)display(null)
+  }
+}
 function drawLogos(){
   if(!ui.querySelectorAll||full)return
   const items=list()
@@ -344,23 +430,40 @@ function drawLogos(){
     const d=items[Number(node.dataset.row)]
     if(!d||!d.image)continue
     const box=node.querySelector('.logo')
-    let img=logoPool.get(d.image)
-    if(img===undefined){
-      img=new Image()
-      img.referrerPolicy='no-referrer'
-      img.decoding='async'
-      img.alt=''
-      img.onload=()=>{if(img.parentNode)img.parentNode.classList.add('loaded')}
-      img.onerror=()=>{logoPool.set(d.image,null);img.remove()}
-      logoPool.set(d.image,img)
-      img.src=d.image
+    let entry=logoPool.get(d.image)
+    if(!entry){
+      entry={src:'',boxes:new Set()}
+      logoPool.set(d.image,entry)
+      loadLogo(d.image,blob=>{
+        if(closed)return
+        const prev=entry.src
+        entry.src=blob?URL.createObjectURL(blob):d.image
+        for(const target of entry.boxes){
+          if(target.isConnected)paintLogo(target,entry.src)
+          else entry.boxes.delete(target)
+        }
+        if(prev.startsWith('blob:'))URL.revokeObjectURL(prev)
+      })
     }
-    if(img){
-      if(img.isConnected){const copy=img.cloneNode();copy.onload=()=>box.classList.add('loaded');img=copy}
-      box.appendChild(img)
-      if(img.naturalWidth)box.classList.add('loaded')
-    }
+    for(const target of entry.boxes)if(!target.isConnected)entry.boxes.delete(target)
+    entry.boxes.add(box)
+    if(entry.src)paintLogo(box,entry.src)
   }
+}
+function paintLogo(box,src){
+  const img=new Image()
+  img.referrerPolicy='no-referrer'
+  img.decoding='async'
+  img.alt=''
+  img.onload=()=>{
+    if(!box.isConnected||box.dataset.request!==src)return
+    const prior=box.querySelector('img')
+    if(prior)prior.remove()
+    box.appendChild(img)
+    box.classList.add('loaded')
+  }
+  box.dataset.request=src
+  img.src=src
 }
 function guideKey(d){return d.source+'|'+d.guideId}
 function hour(t){const date=new Date(t);return ('0'+date.getHours()).slice(-2)+':'+('0'+date.getMinutes()).slice(-2)}

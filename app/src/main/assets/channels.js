@@ -22,11 +22,11 @@ function television(){
  }
  let engine=storage.getItem('tvPlus.engine')||'vlc'
  if(!['vlc','exo','web'].includes(engine))engine='vlc'
- let hz=storage.getItem('tvPlus.hz')!=='0', attached=false
+ let hz=storage.getItem('tvPlus.hz')==='1', attached=false
  const defaultPreview=LampaTV.lowMemory()!==true
  const savedPreview=storage.getItem('tvPlus.preview')
  let preview=savedPreview==null?defaultPreview:savedPreview==='1'
- const caches=[400,900,1800,3000]
+ const caches=[400,900,1800,3000,6000,9000]
  let cacheMs=Number(storage.getItem('tvPlus.cache'))
  if(!caches.includes(cacheMs))cacheMs=900
  function options(first=false){LampaTV.settings(first,engine,hz,preview,cacheMs)}
@@ -74,7 +74,7 @@ function television(){
      storage.setItem('tvPlus.cache',String(cacheMs))
      if(engine==='vlc'&&chosen)tune(chosen)
    }else if(command==='reset'){
-     engine='vlc';hz=true;preview=defaultPreview;cacheMs=900
+     engine='vlc';hz=false;preview=defaultPreview;cacheMs=900
      for(const name of ['engine','hz','preview','cache'])storage.removeItem('tvPlus.'+name)
      if(chosen)tune(chosen)
    }else if(command==='refresh'){

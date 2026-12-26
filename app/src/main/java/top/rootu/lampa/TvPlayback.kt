@@ -47,7 +47,7 @@ class TvPlayback(private val activity: MainActivity) {
     @JavascriptInterface
     fun lowMemory(): Boolean = lowRam
 
-    private val cacheOptions = listOf(400, 900, 1800, 3000)
+    private val cacheOptions = listOf(400, 900, 1800, 3000, 6000, 9000)
 
     @JavascriptInterface
     fun settings(first: Boolean, current: String, hz: Boolean, preview: Boolean, cache: Int) = ui {
@@ -107,8 +107,13 @@ class TvPlayback(private val activity: MainActivity) {
                         3 -> result("preview")
                         4 -> if (current != "web" && mode50() != null) result("refresh")
                         5 -> {
-                            val labels = arrayOf("400 мс · минимальный", "900 мс · стандартный",
-                                "1800 мс", "3000 мс · большой запас")
+                            val labels = cacheOptions.map { ms ->
+                                when (ms) {
+                                    400 -> "400 мс · минимальный"
+                                    900 -> "900 мс · стандартный"
+                                    else -> "$ms мс"
+                                }
+                            }.toTypedArray()
                             dialog = android.app.AlertDialog.Builder(activity)
                                 .setTitle("Сетевой буфер libVLC")
                                 .setSingleChoiceItems(labels, cacheOptions.indexOf(cache)) { picker, index ->

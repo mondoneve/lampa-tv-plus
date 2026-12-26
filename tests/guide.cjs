@@ -91,3 +91,10 @@ for(const low of [true,false]){
  assert.equal(screen.resolveId(items,'https://example.org/1.m3u8'),'group:snow')
  assert.equal(screen.parse(qualityList.split('\n').slice(0,2).join('\n'))[0].streams.length,1)
 }
+
+const ordered = sample.replace('#EXTM3U','#EXTM3U x-favorites="off" x-group-order="Live;Missing;UK;Live"')
+assert.deepEqual([...ctx.setup(ordered)],['Все каналы','Live','UK','Россия'])
+assert.equal(ctx.choose(1).length,2)
+assert.equal(ctx.choose(2)[0].name,'A, B')
+assert.equal(ctx.setup(sample)[1],'Избранное')
+assert.equal(ctx.choose(1).length,0)

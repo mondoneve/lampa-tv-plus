@@ -1,7 +1,7 @@
 // Run with node tests/channels.cjs. No network, TV or credentials needed.
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict')
 const code = fs.readFileSync('app/src/main/assets/channels.js','utf8')
-async function run(cached, low=false, mixed=false) {
+async function run(cached, low=false, mixed=false, remote=false) {
  const calls=[], events={}, data={}, nodes={}
  const ids=['a','b'].map(c=>c.repeat(40))
  const playlist=mixed?[
@@ -30,6 +30,60 @@ async function run(cached, low=false, mixed=false) {
    assert.equal(last('settings')[1],true)
    await ctx.tvOption('playlist','https://example.com/public.m3u')
    assert.equal(data['aceTV.m3u'],playlist)
+ }
+ if(remote){
+   const config=JSON.parse(fs.readFileSync('docs/tv-settings.json','utf8'))
+   const original=data['aceTV.m3u'],url=data['aceTV.gist']
+   const response=obj=>({ok:true,headers:{get:()=>null},text:async()=>JSON.stringify(obj)})
+   const load=()=>ctx.tvOption('receiveSettings')
+   let fetchCount=0
+   ctx.fetch=async (u,o)=>{
+     assert.match(u,/^https:\/\/raw\.githubusercontent\.com\/mondoneve\/lampa-tv-plus\/main\/docs\/tv-settings\.json\?t=\d+$/)
+     assert.equal(o.credentials,'omit')
+     fetchCount++
+     return response(config)
+   }
+   const first=last('play')
+   await Promise.all([load(),load()])
+   assert.equal(fetchCount,1)
+   assert.equal(data['tvPlus.delay'],low?'0':'350')
+   assert.equal(last('play'),first)
+   const changed={...config,engine:'vlc',previewMs:700,refreshHz:50,vlcCacheMs:6000,
+     guide:false,failoverSeconds:0,directStartSeconds:20,aceStartSeconds:45}
+   ctx.fetch=async()=>response(changed)
+   await load()
+   key('ArrowLeft');key('ArrowLeft')
+   assert.deepEqual(last('settings').slice(2),['vlc',50,700,6000,false,0,20,45])
+   assert.equal(data['aceTV.m3u'],original)
+   assert.equal(data['aceTV.gist'],url)
+   const good={...data}
+   for(const bad of [{guide:0},{version:2},{engine:'other'},{previewMs:-1},{vlcCacheMs:0},
+     {refreshHz:1.5},{directStartSeconds:0},{aceStartSeconds:'10'},{failoverSeconds:3601},
+     {playlist:'https://example.com/change'}]){
+     ctx.fetch=async()=>response({...config,...bad})
+     await load()
+     assert.deepEqual(data,good)
+   }
+   ctx.fetch=async()=>({ok:false})
+   await load()
+   ctx.fetch=async()=>{throw Error('offline')}
+   await load()
+   assert.deepEqual(data,good)
+   const set=ctx.localStorage.setItem
+   ctx.localStorage.setItem=(k,v)=>{if(k==='tvPlus.cache')throw Error('quota');set(k,v)}
+   ctx.fetch=async()=>response(config)
+   await load()
+   assert.deepEqual(data,good)
+   ctx.localStorage.setItem=set
+   let finish
+   ctx.fetch=()=>new Promise(resolve=>{finish=resolve})
+   const pending=load()
+   await ctx.tvOption('cache','3000')
+   finish(response(config))
+   await pending
+   assert.equal(data['tvPlus.cache'],'3000')
+   assert.equal(data['tvPlus.guide'],'0')
+   return
  }
  if(mixed){
    const first=last('play')
@@ -190,4 +244,4 @@ async function run(cached, low=false, mixed=false) {
  assert.equal(calls.at(-1)[0],'close')
  assert.equal(ctx.tvStatus,undefined)
 }
-Promise.all([run(false,false,true),run(false),run(true),run(true,true)]).then(()=>console.log('Channel navigation, preview, stale events, preferences and teardown passed'))
+Promise.all([run(false,false,false,true),run(false,true,false,true),run(false,false,true),run(false),run(true),run(true,true)]).then(()=>console.log('Channel navigation, preview, stale events, preferences and teardown passed'))

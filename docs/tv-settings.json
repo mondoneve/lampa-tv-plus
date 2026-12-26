@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "engine": "auto",
+  "refreshHz": 0,
+  "previewMs": "auto",
+  "vlcCacheMs": 900,
+  "failoverSeconds": 18,
+  "directStartSeconds": 15,
+  "aceStartSeconds": 35,
+  "guide": true
+}

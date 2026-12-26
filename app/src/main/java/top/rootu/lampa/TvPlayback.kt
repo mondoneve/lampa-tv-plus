@@ -159,7 +159,7 @@ class TvPlayback(private val activity: MainActivity) {
                 "Запуск AceServe · $aceStart с",
                 "Диагностика", "Открыть в отдельном приложении", "Сменить плейлист",
                 "Телепрограмма · " + if (listingsEnabled) "вкл" else "выкл",
-                "Сбросить настройки плеера"
+                "Получить с сервера", "Сбросить настройки плеера"
             )
             dialog = android.app.AlertDialog.Builder(activity)
                 .setTitle("Телеканалы · экран сейчас $rate Гц")
@@ -185,7 +185,8 @@ class TvPlayback(private val activity: MainActivity) {
                         11 -> result("external")
                         12 -> playlist()
                         13 -> result("guide")
-                        14 -> result("reset")
+                        14 -> result("receiveSettings")
+                        15 -> result("reset")
                     }
                 }.show()
         }

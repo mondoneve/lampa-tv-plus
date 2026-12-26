@@ -87,8 +87,91 @@ function television(){
    if(value==='failed')fallback()
    else state(playing,'live')
  }
+ const configURL='https://raw.githubusercontent.com/mondoneve/lampa-tv-plus/main/docs/tv-settings.json'
+ let configRequest=null,noticeTimer
+ const notice=document.createElement('div')
+ notice.style.cssText='position:absolute;bottom:10%;left:50%;transform:translateX(-50%);z-index:10;padding:14px 22px;background:#1f2937;color:white;border-radius:10px;font:2.4vh Arial;text-align:center;pointer-events:none'
+ notice.hidden=true
+ root.appendChild(notice)
+ function configNotice(text,loading=false){
+   clearTimeout(noticeTimer)
+   notice.textContent=text
+   notice.hidden=false
+   if(!loading)noticeTimer=setTimeout(()=>{notice.hidden=true},4000)
+ }
+ function readSettings(data){
+   const limits={refreshHz:[0,1000],previewMs:[0,60000],vlcCacheMs:[1,60000],
+     failoverSeconds:[0,3600],directStartSeconds:[1,3600],aceStartSeconds:[1,3600]}
+   if(!data||data.version!==1||!['auto','vlc','exo','web'].includes(data.engine)||
+      typeof data.guide!=='boolean'||Object.keys(data).length!==9)throw Error('schema')
+   for(const [key,[min,max]] of Object.entries(limits)){
+     const n=data[key]
+     if(key==='previewMs'&&n==='auto')continue
+     if(!Number.isInteger(n)||n<min||n>max)throw Error('range')
+   }
+   return {engine:data.engine,rate:data.refreshHz,delay:data.previewMs==='auto'?defaultPreview:data.previewMs,
+     cache:data.vlcCacheMs,stall:data.failoverSeconds,directStart:data.directStartSeconds,
+     aceStart:data.aceStartSeconds,guide:data.guide?'1':'0'}
+ }
+ function saveSettings(values){
+   const old=[]
+   try{
+     for(const [key,value] of Object.entries(values)){
+       const name='tvPlus.'+key,prev=storage.getItem(name)
+       if(prev===String(value))continue
+       storage.setItem(name,String(value))
+       old.push([name,prev])
+     }
+   }catch(e){
+     for(const [k,v] of old.reverse()){
+       if(v===null)storage.removeItem(k)
+       else storage.setItem(k,v)
+     }
+     throw e
+   }
+ }
+ async function receiveSettings(){
+   if(configRequest)return
+   const req=configRequest=new AbortController()
+   const deadline=setTimeout(()=>req.abort(),10000)
+   configNotice('Получаем настройки…',true)
+   let error='Не удалось загрузить настройки. Проверьте подключение.',v
+   try{
+     const r=await fetch(configURL+'?t='+Date.now(),{credentials:'omit',cache:'no-store',
+       redirect:'error',referrerPolicy:'no-referrer',signal:req.signal})
+     if(!r.ok)throw Error('HTTP')
+     error='Ошибка в файле настроек. Настройки не изменены.'
+     if(Number(r.headers.get('content-length'))>8192)throw Error('size')
+     const text=await r.text()
+     if(closed||configRequest!==req)return
+     if(text.length>8192)throw Error('size')
+     v=readSettings(JSON.parse(text))
+     error='Не удалось сохранить настройки на телевизоре.'
+     saveSettings(v)
+   }catch(e){
+     if(!closed&&configRequest===req)configNotice(req.signal.aborted?'Сервер не ответил за 10 секунд':error)
+     return
+   }finally{
+     clearTimeout(deadline)
+     if(configRequest===req)configRequest=null
+   }
+   const restart=engine!==v.engine||(actual==='vlc'&&cacheMs!==v.cache)
+   const delayChanged=preview!==v.delay
+   engine=v.engine;hz=v.rate;preview=v.delay;cacheMs=v.cache;stall=v.stall
+   directStart=v.directStart;aceStart=v.aceStart;enabled=v.guide==='1'
+   if(bufferingSince!==null)watchStall()
+   if(restart&&chosen&&!document.hidden)tune(chosen)
+   else if(delayChanged&&!full&&!document.hidden)render()
+   else place()
+   showGuide();loadGuide()
+   configNotice('Настройки с сервера применены')
+ }
  window.tvOption=async(command,value)=>{
    if(closed)return
+   if(command==='receiveSettings')return receiveSettings()
+   if(configRequest){
+     configRequest.abort();configRequest=null;notice.hidden=true
+   }
    if(command==='playlist'){
      try{
        const u=new URL(value)
@@ -265,6 +348,8 @@ function television(){
  function close(){
    if(closed)return
    closed=true;active=false;stop();abort.abort()
+   if(configRequest)configRequest.abort()
+   clearTimeout(noticeTimer)
    clearTimeout(pending);clearTimeout(hide);clearInterval(clock);clearInterval(keepAwake)
    window.removeEventListener('resize',resize)
    window.removeEventListener('keydown',capture,true)
@@ -457,11 +542,17 @@ function parse(s){
       item.streams.push(stream)
     }
   }
+  items.hideFavorites=header['x-favorites']==='off'
+  items.groupOrder=(header['x-group-order']||'').split(';').map(t=>t.trim()).filter(Boolean)
   return items
 }
 function categories(){
-  const names=new Set(['Все каналы','Избранное'])
-  all.forEach(d=>d.tags.forEach(t=>names.add(t)))
+  const names=new Set(['Все каналы'])
+  if(!all.hideFavorites)names.add('Избранное')
+  const available=new Set()
+  all.forEach(d=>d.tags.forEach(t=>available.add(t)))
+  for(const name of all.groupOrder||[])if(available.has(name))names.add(name)
+  available.forEach(t=>names.add(t))
   return Array.from(names)
 }
 const logoWeek=7*86400000
@@ -638,7 +729,7 @@ function loadGuide(){
     LampaTV.listings(source,ids)
   },1200)
 }
-function list(){return group===0?all:all.filter(d=>group===1?fav.has(d.id):d.tags.includes(groups[group]))}
+function list(){return group===0?all:all.filter(d=>!all.hideFavorites&&group===1?fav.has(d.id):d.tags.includes(groups[group]))}
 function start(text,prefs,cached){
   all=parse(text);offline=cached
   let p=JSON.parse(prefs||'{}')
@@ -687,12 +778,12 @@ function render(){
   let d=chosen=items[row], top=Math.max(0,Math.min(row-4,items.length-9)),gt=Math.max(0,Math.min(cursor-4,groups.length-9))
   main.className=full?'full':''
   ui.innerHTML='<header>'+icon(6)+'Телевидение<small></small><b></b></header><section><aside><div class="label">Группы</div>'+
-    groups.slice(gt,gt+9).map((g,j)=>{let i=j+gt;return '<div class="cat '+(left&&cursor===i?'focus':i===group?'selected':'')+'" data-cat="'+i+'">'+icon(i<2?i:5)+esc(g)+'</div>'}).join('')+
+    groups.slice(gt,gt+9).map((g,j)=>{let i=j+gt;return '<div class="cat '+(left&&cursor===i?'focus':i===group?'selected':'')+'" data-cat="'+i+'">'+icon(i===0?0:!all.hideFavorites&&i===1?1:5)+esc(g)+'</div>'}).join('')+
     '</aside><div><div class="label">Каналы · '+items.length+'</div>'+
-    items.slice(top,top+9).map((a,j)=>'<div data-row="'+(j+top)+'" class="row '+(a===d?(left?'selected':'focus'):'')+'"><span class="num">'+a.num+'</span><b class="logo" style="background:'+a.color+'"><span>'+esc(a.logo)+'</span></b><div class="names"><strong>'+esc(a.name)+'</strong><div class="onair"></div></div><span class="star">'+(fav.has(a.id)?'★':'')+'</span></div>').join('')+
+    items.slice(top,top+9).map((a,j)=>'<div data-row="'+(j+top)+'" class="row '+(a===d?(left?'selected':'focus'):'')+'"><span class="num">'+a.num+'</span><b class="logo" style="background:'+a.color+'"><span>'+esc(a.logo)+'</span></b><div class="names"><strong>'+esc(a.name)+'</strong><div class="onair"></div></div><span class="star">'+(!all.hideFavorites&&fav.has(a.id)?'★':'')+'</span></div>').join('')+
     '</div><article>'+(d?'<h1>'+esc(d.name)+'</h1><div class="line">'+esc(d.group)+' · '+d.streams[0].kind+(d.streams.length>1?' + '+(d.streams.length-1)+' рез.':'')+' · ← ← настройки</div><div id="guide"></div>'+(offline?'<p>Сохранённый плейлист</p>':''):'<h1>'+(all.length?'Пока нет избранных каналов':'Нет доступных каналов')+'</h1><p>'+(all.length?'В общем списке нажмите → на нужном канале.':'Проверьте плейлист M3U.')+'</p>')+
     '</article></section><footer><span><kbd>OK</kbd>'+(left?'Выбрать группу':status==='failed'&&playing===(d&&d.id)?'Повторить':'На весь экран')+'</span>'+
-    (d&&!left?'<span><kbd>→</kbd>'+(fav.has(d.id)?'Убрать из избранного':'В избранное')+'</span>':'')+
+    (d&&!left&&!all.hideFavorites?'<span><kbd>→</kbd>'+(fav.has(d.id)?'Убрать из избранного':'В избранное')+'</span>':'')+
     '<span><kbd>↑ ↓</kbd>'+(left?'Группы':'Каналы')+'</span><span><kbd>Назад</kbd>В Lampa</span></footer>'
   time();drawLogos();showGuide();loadGuide()
   clearTimeout(pending)
@@ -748,6 +839,7 @@ function key(k){
   }else if(k==='left'){left=true;cursor=group}
   else if(k==='ok'&&n)full=true
   else if((k==='right'||k==='fav')&&chosen){
+    if(all.hideFavorites)return
     if(fav.has(chosen.id))fav.delete(chosen.id);else fav.add(chosen.id)
     if(!list().length)left=true
     save()

@@ -328,10 +328,10 @@ function parse(s){
         const u=new URL(fields['tvg-logo'])
         if(u.protocol==='https:'&&!u.username&&!u.password)image=u.href
       }catch(e){}
-      const guideId=fields['tvg-id']||'',alias=fields['x-guide']||''
+      const ch=fields['tvg-chno'],guideId=fields['tvg-id']||'',alias=fields['x-guide']||''
       const source=alias?(header['x-guide-'+alias.toLowerCase()]||alias):(header['x-tvg-url']||header['url-tvg']||'')
       items.push({id:m[1],name:title,group:tags[0],tags,logo,image,color,source,guideId,
-        num:items.length+1})
+        num:/^[1-9]\d{0,3}$/.test(ch)?Number(ch):items.length+1})
     }
     name=''
   }

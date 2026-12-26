@@ -20,7 +20,11 @@ const all=ctx.choose(0)
 assert.equal(all.length,3)
 assert.equal(ctx.choose(3).length,2)
 assert.equal(all[0].name,'A, B')
-assert.equal(all[0].num,1)
+assert.deepEqual(Array.from(all,d=>d.num),[52,2,3])
+assert.equal(ctx.choose(3)[1].num,3)
+for(const invalid of ['','0','-1','abc','2.5','10000']){
+  assert.equal(ctx.parse(sample.replace('tvg-chno="52"','tvg-chno="'+invalid+'"'))[0].num,1)
+}
 assert.equal(all[0].image,'https://example.com/a,b.png')
 assert.equal(all[2].image,'')
 assert.equal(all[1].name,'Legacy')

@@ -42,6 +42,18 @@ class TvPlayback(private val activity: MainActivity) {
     private var savedMode: Int? = null
     private var dialog: android.app.AlertDialog? = null
 
+    private val guide = ChannelGuide(activity.applicationContext) { json ->
+        activity.runOnUiThread {
+            if (!activity.isDestroyed && accepts(web?.url)) {
+                val arg = org.json.JSONObject.quote(json)
+                web?.evaluateJavascript("window.tvGuide && window.tvGuide(JSON.parse($arg))", null)
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun listings(source: String, channelIds: String) = ui { guide.request(source, channelIds) }
+
     private val lowRam = activity.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true
 
     @JavascriptInterface
@@ -50,7 +62,7 @@ class TvPlayback(private val activity: MainActivity) {
     private val cacheOptions = listOf(400, 900, 1800, 3000, 6000, 9000)
 
     @JavascriptInterface
-    fun settings(first: Boolean, current: String, hz: Boolean, preview: Int, cache: Int) = ui {
+    fun settings(first: Boolean, current: String, hz: Boolean, preview: Int, cache: Int, listingsEnabled: Boolean) = ui {
         if (dialog?.isShowing == true) return@ui
         fun result(command: String, value: String = "") {
             val arg = org.json.JSONObject.quote(value)
@@ -97,6 +109,7 @@ class TvPlayback(private val activity: MainActivity) {
                 frequency,
                 "Сетевой буфер libVLC · $cache мс",
                 "Диагностика", "Открыть в отдельном приложении", "Сменить плейлист",
+                "Телепрограмма · " + if (listingsEnabled) "вкл" else "выкл",
                 "Сбросить настройки плеера"
             )
             dialog = android.app.AlertDialog.Builder(activity)
@@ -133,7 +146,8 @@ class TvPlayback(private val activity: MainActivity) {
                         6 -> diagnostics(current)
                         7 -> result("external")
                         8 -> playlist()
-                        9 -> result("reset")
+                        9 -> result("guide")
+                        10 -> result("reset")
                     }
                 }.show()
         }
@@ -208,6 +222,7 @@ class TvPlayback(private val activity: MainActivity) {
     }
 
     fun dismiss() {
+        guide.close()
         dialog?.dismiss()
         dialog = null
         stop()

@@ -1,0 +1,32 @@
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const vm = require('node:vm')
+const script = fs.readFileSync('app/src/main/assets/channels.js','utf8')
+const ctx = { URL, window:{}, enabled:true }
+const code = script.slice(script.indexOf('const labels='),script.indexOf('function start(text'))
+vm.runInNewContext(code + '\nthis.setup=s=>{all=parse(s);groups=categories();return groups};this.choose=i=>{group=i;return list()};this.put=(k,v)=>guideRows.set(k,v)',ctx)
+const stream = c=>'http://127.0.0.1:6878/ace/getstream?id='+c.repeat(40)
+const sample = [
+ '#EXTM3U',
+ '#EXTINF:-1 tvg-chno="52" group-title="UK;Live" tvg-logo="https://example.com/a,b.png" tvg-id="42" x-guide="UK",A, B',
+ stream('a'),
+ '#EXTINF:-1,Legacy [RU]',stream('b'),
+ '#EXTINF:-1 tvg-logo="javascript:alert(1)" group-title="Live",C',stream('c'),
+ '#EXTINF:-1,Duplicate',stream('c'),
+ '#EXTINF:-1,Invalid','http://example.org'
+].join('\n')
+assert.deepEqual([...ctx.setup(sample)],['Все каналы','Избранное','UK','Live','Россия'])
+const all=ctx.choose(0)
+assert.equal(all.length,3)
+assert.equal(ctx.choose(3).length,2)
+assert.equal(all[0].name,'A, B')
+assert.equal(all[0].num,52)
+assert.equal(all[0].image,'https://example.com/a,b.png')
+assert.equal(all[2].image,'')
+assert.equal(all[1].name,'Legacy')
+ctx.put('UK|42',[[0,10,'past'],[10,20,'now'],[20,30,'next']])
+assert.equal(ctx.upcoming(all[0],10)[0][2],'now')
+assert.equal(ctx.upcoming(all[0],20)[0][2],'next')
+ctx.enabled=false
+assert.equal(ctx.upcoming(all[0],10).length,0)
+console.log('M3U attributes, legacy fallback, multiple groups and listings passed')

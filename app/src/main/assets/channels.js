@@ -9,7 +9,7 @@ function television(){
  const C=Lampa.Controller,host=document.createElement('div')
  host.style.cssText='position:fixed;inset:0;z-index:2147483640;background:#101114;overflow:hidden'
  const root=host.attachShadow({mode:'open'})
- root.innerHTML="<style>*{box-sizing:border-box}:host{margin:0;background:#08090b;color:white;overflow:hidden;font:23px Arial,sans-serif}\nmain{width:1600px;height:900px;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) scale(var(--s));background:radial-gradient(ellipse at 86% 20%,#242c32,transparent 58%),#141518;padding:0 56px}\nheader,footer,.cat,.row,.line,.schedule{display:flex;align-items:center}header{height:94px;gap:21px;font-size:28px}svg{width:27px;height:27px;flex:none}small{font-size:20px;color:#ccc;margin-left:auto}\nsection{display:grid;grid-template-columns:258px 443px 1fr;gap:34px}\n.label{font-size:19px;color:#a8abb3;padding:0 14px;height:40px}\n.cat,.row{height:70px;margin-bottom:6px;border-radius:12px;gap:15px;cursor:pointer;padding:0 15px}\n.cat{color:#c6c8cf}.selected{background:#ffffff16;color:white}.row{background:#ffffff0b}\n.row:hover,.cat:hover,.screen:hover{outline:2px solid #ffffff80}\n.focus{background:#fff;color:#16171a}.num{width:24px;text-align:right;font-size:19px;opacity:.65}.logo{width:54px;height:44px;border-radius:9px;display:grid;place-items:center;font:bold 16px Arial;letter-spacing:-1px;color:white}\n.names{flex:1;min-width:0}.names div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:18px;margin-top:3px;opacity:.68}\n.star{font-size:21px;opacity:.84}.screen{position:relative;cursor:pointer;height:404px;border-radius:18px;overflow:hidden;display:grid;place-items:center;background:radial-gradient(ellipse at top,var(--tint),#111318)}\n\n.line{gap:16px;margin:20px 0;color:#cbced4;font-size:20px}.bar{height:5px;border-radius:8px;background:linear-gradient(to right,#fff 60%,#ffffff30 60%);flex:1}\nh1{font-size:38px;letter-spacing:-.7px;margin:24px 0 0}p{font-size:22px;line-height:1.42;color:#c5c7ce;margin:18px 0 24px}.schedule{gap:25px;border-top:1px solid #ffffff1a;height:54px;font-size:22px}.schedule span{color:#a7aab2}\nfooter{position:absolute;bottom:29px;left:56px;right:56px;gap:32px;color:#c2c4cb;font-size:19px}footer span{cursor:pointer}footer span:last-child{margin-left:auto}kbd{font:bold 16px Arial;border:1px solid #aaa;color:white;border-radius:6px;padding:4px 8px;margin-right:6px}\n.full .screen{position:absolute;inset:0;height:100%;z-index:5;border-radius:0}\narticle{padding-top:404px}#scene{position:absolute;top:94px;right:56px;width:719px}\n#scene[hidden]{display:none}\n.full #scene{inset:0;width:100%;height:100%;border-radius:0;cursor:none;outline:0}\n.full #ui,.full .mute{display:none}\n.mute{position:absolute;right:20px;bottom:18px;background:#111b;padding:10px;border-radius:50%;display:flex}\n\n#info{position:absolute;left:55px;bottom:55px;background:#111d;padding:16px 25px;border-radius:12px;font-size:34px;opacity:0;transition:opacity .2s}\n.full #info.on{opacity:1}\n:host,main,.screen{background:transparent}\nmain{overflow:hidden}\nmain:not(.full):before{content:'';position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 86% 20%,#242c32,transparent 58%),#141518;clip-path:polygon(0 0,100% 0,100% 100%,0 100%,0 0,825px 94px,825px 498px,1544px 498px,1544px 94px,825px 94px,0 0)}\n.row.selected{background:#ffffff1a}\n.names,.cat{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.names{font-size:22px}\n.logo{flex:none}\n#scene{background:transparent}\n#state{max-width:90%;text-align:center;line-height:1.55;white-space:pre-line;font-size:23px;padding:20px}\n#scene.busy{background:radial-gradient(ellipse at top,#273445,#101217)}\n\n#scene.busy #state:before{display:block;content:'';margin:0 auto 20px;width:32px;height:32px;border-radius:50%;border:3px solid #ffffff27;border-top-color:white;animation:rotate 1s linear infinite}\n#scene.failed #state:before,#scene.idle #state:before{display:none}\n@keyframes rotate{to{transform:rotate(360deg)}}\nfooter span:last-child{margin-left:auto}\n.star{color:#eaba52}\n.row.focus .star{color:#9e6100}\n#info{max-width:1400px}\nfooter{gap:26px}\n\nmain.full{position:fixed;top:0;left:0;transform:none;width:100vw;height:100vh;padding:0;background:#000}main.full #scene{border-radius:0;overflow:visible}main.full #info{font-size:2.1vw;left:3.5vw;bottom:6vh}main:before{display:none}main{background:radial-gradient(ellipse at 86% 20%,#242c32,transparent 58%),#141518}\n#scene{background:#000} #scene video{width:100%;height:100%;object-fit:contain;position:absolute;inset:0}\n#scene.busy video{opacity:0}\n#scene.busy #state{position:relative}\n#scene:not(.busy) #state{display:none}\n:host{font:23px Arial,sans-serif;color:white;text-align:left;letter-spacing:normal}\n</style><main><div id=\"ui\"></div><div class=\"screen\" id=\"scene\"><div class=\"mute\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"white\" stroke-width=\"2\"><path d=\"M3 9h4l5-4v14l-5-4H3z M16 9l6 6m0-6-6 6\"/></svg></div><div id=\"state\"></div><div id=\"info\"></div></div></main>"
+ root.innerHTML="<style>*{box-sizing:border-box}:host{margin:0;background:#08090b;color:white;overflow:hidden;font:23px Arial,sans-serif}\nmain{width:1600px;height:900px;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) scale(var(--s));background:radial-gradient(ellipse at 86% 20%,#242c32,transparent 58%),#141518;padding:0 56px}\nheader,footer,.cat,.row,.line,.schedule{display:flex;align-items:center}header{height:94px;gap:21px;font-size:28px}svg{width:27px;height:27px;flex:none}small{font-size:20px;color:#ccc;margin-left:auto}\nsection{display:grid;grid-template-columns:258px 443px 1fr;gap:34px}\n.label{font-size:19px;color:#a8abb3;padding:0 14px;height:40px}\n.cat,.row{height:70px;margin-bottom:6px;border-radius:12px;gap:15px;cursor:pointer;padding:0 15px}\n.cat{color:#c6c8cf}.selected{background:#ffffff16;color:white}.row{background:#ffffff0b}\n.row:hover,.cat:hover,.screen:hover{outline:2px solid #ffffff80}\n.focus{background:#fff;color:#16171a}.num{width:24px;text-align:right;font-size:19px;opacity:.65}.logo{width:54px;height:44px;border-radius:9px;display:grid;place-items:center;font:bold 16px Arial;letter-spacing:-1px;color:white}\n.names{flex:1;min-width:0}.names div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:18px;margin-top:3px;opacity:.68}\n.star{font-size:21px;opacity:.84}.screen{position:relative;cursor:pointer;height:404px;border-radius:18px;overflow:hidden;display:grid;place-items:center;background:radial-gradient(ellipse at top,var(--tint),#111318)}\n\n.line{gap:16px;margin:20px 0;color:#cbced4;font-size:20px}.bar{height:5px;border-radius:8px;background:linear-gradient(to right,#fff 60%,#ffffff30 60%);flex:1}\nh1{font-size:38px;letter-spacing:-.7px;margin:24px 0 0}p{font-size:22px;line-height:1.42;color:#c5c7ce;margin:18px 0 24px}.schedule{gap:25px;border-top:1px solid #ffffff1a;height:54px;font-size:22px}.schedule span{color:#a7aab2}\nfooter{position:absolute;bottom:29px;left:56px;right:56px;gap:32px;color:#c2c4cb;font-size:19px}footer span{cursor:pointer}footer span:last-child{margin-left:auto}kbd{font:bold 16px Arial;border:1px solid #aaa;color:white;border-radius:6px;padding:4px 8px;margin-right:6px}\n.full .screen{position:absolute;inset:0;height:100%;z-index:5;border-radius:0}\narticle{padding-top:404px}#scene{position:absolute;top:94px;right:56px;width:719px}\n#scene[hidden]{display:none}\n.full #scene{inset:0;width:100%;height:100%;border-radius:0;cursor:none;outline:0}\n.full #ui,.full .mute{display:none}\n.mute{position:absolute;right:20px;bottom:18px;background:#111b;padding:10px;border-radius:50%;display:flex}\n\n#info{position:absolute;left:55px;bottom:55px;background:#111d;padding:16px 25px;border-radius:12px;font-size:34px;opacity:0;transition:opacity .2s}\n.full #info.on{opacity:1}\n:host,main,.screen{background:transparent}\nmain{overflow:hidden}\nmain:not(.full):before{content:'';position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 86% 20%,#242c32,transparent 58%),#141518;clip-path:polygon(0 0,100% 0,100% 100%,0 100%,0 0,825px 94px,825px 498px,1544px 498px,1544px 94px,825px 94px,0 0)}\n.row.selected{background:#ffffff1a}\n.names,.cat{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.names{font-size:22px}\n.logo{flex:none}\n#scene{background:transparent}\n#state{max-width:90%;text-align:center;line-height:1.55;white-space:pre-line;font-size:23px;padding:20px}\n#scene.busy{background:radial-gradient(ellipse at top,#273445,#101217)}\n\n#scene.busy #state:before{display:block;content:'';margin:0 auto 20px;width:32px;height:32px;border-radius:50%;border:3px solid #ffffff27;border-top-color:white;animation:rotate 1s linear infinite}\n#scene.failed #state:before,#scene.idle #state:before{display:none}\n@keyframes rotate{to{transform:rotate(360deg)}}\nfooter span:last-child{margin-left:auto}\n.star{color:#eaba52}\n.row.focus .star{color:#9e6100}\n#info{max-width:1400px}\nfooter{gap:26px}\n\nmain.full{position:fixed;top:0;left:0;transform:none;width:100vw;height:100vh;padding:0;background:#000}main.full #scene{border-radius:0;overflow:visible}main.full #info{font-size:2.1vw;left:3.5vw;bottom:6vh}main:before{display:none}main{background:radial-gradient(ellipse at 86% 20%,#242c32,transparent 58%),#141518}\n#scene{background:#000} #scene video{width:100%;height:100%;object-fit:contain;position:absolute;inset:0}\n#scene.busy video{opacity:0}\n#scene.busy #state{position:relative}\n#scene:not(.busy) #state{display:none}\n:host{font:23px Arial,sans-serif;color:white;text-align:left;letter-spacing:normal}\n.logo{width:78px;position:relative;overflow:hidden}.logo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;padding:4px}.logo.loaded{background:#41485b!important}.logo.loaded span{visibility:hidden}.logo.loaded img{opacity:1}.names strong,.upnext,h1{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.names strong{font-weight:500}.onair:empty{display:none}.names .onair{font-size:16px;opacity:.72}.line{margin:10px 0 16px}.when{font-size:18px;color:#75dfcf}.programme{font-size:24px;line-height:1.2;margin:5px 0 10px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.track{height:5px;background:#ffffff25;border-radius:4px;overflow:hidden}.track div{height:100%;background:#32d9bb}.upnext{font-size:19px;color:#d0d5df;margin-top:12px}article{min-width:0}section{grid-template-columns:258px 443px minmax(0,1fr)}</style><main><div id=\"ui\"></div><div class=\"screen\" id=\"scene\"><div class=\"mute\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"white\" stroke-width=\"2\"><path d=\"M3 9h4l5-4v14l-5-4H3z M16 9l6 6m0-6-6 6\"/></svg></div><div id=\"state\"></div><div id=\"info\"></div></div></main>"
  document.body.appendChild(host)
  let closed=false,timer,instance=null,media=null,token=0,abort=new AbortController()
  const report=msg=>console.log('AceTV',msg)
@@ -47,7 +47,8 @@ function television(){
  const caches=[400,900,1800,3000,6000,9000]
  let cacheMs=Number(storage.getItem('tvPlus.cache'))
  if(!caches.includes(cacheMs))cacheMs=900
- function options(first=false){LampaTV.settings(first,engine,hz,preview,cacheMs)}
+ let enabled=storage.getItem('tvPlus.guide')!=='0'
+ function options(first=false){LampaTV.settings(first,engine,hz,preview,cacheMs,enabled)}
  function place(){
    if(!attached||closed||!chosen)return
    const r=scene.getBoundingClientRect()
@@ -92,6 +93,10 @@ function television(){
      cacheMs=Number(value)
      storage.setItem('tvPlus.cache',String(cacheMs))
      if(engine==='vlc'&&chosen)tune(chosen)
+   }else if(command==='guide'){
+     enabled=!enabled
+     storage.setItem('tvPlus.guide',enabled?'1':'0')
+     showGuide();loadGuide()
    }else if(command==='reset'){
      engine='vlc';hz=false;preview=defaultPreview;cacheMs=900
      for(const name of ['engine','hz','preview','delay','cache'])storage.removeItem('tvPlus.'+name)
@@ -211,6 +216,7 @@ function television(){
    window.removeEventListener('keyup',capture,true)
    document.removeEventListener('visibilitychange',visibility)
    window.removeEventListener('resize',place)
+   clearTimeout(guideTimer);delete window.tvGuide;logoPool.clear()
    delete window.tvWebReport
    delete window.tvStatus
    delete window.tvOption
@@ -259,7 +265,7 @@ function television(){
          const updated=parse(s)
          if(updated.length&&(!chosen||updated.some(a=>a.id===chosen.id))){
            const prev=chosen,groupName=groups[group],pos=groups[cursor]
-           all=updated;groups=['Все каналы','Избранное',...new Set(all.map(d=>d.group))]
+           all=updated;groups=categories()
            group=Math.max(0,groups.indexOf(groupName));cursor=Math.max(0,groups.indexOf(pos))
            if(prev&&!list().some(d=>d.id===prev.id))group=cursor=0
            row=prev?Math.max(0,list().findIndex(d=>d.id===prev.id)):0
@@ -286,33 +292,125 @@ const labels={RU:'Россия',IT:'Италия',DE:'Германия',PL:'По
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))
 let all=[], groups=[], fav=new Set(), group=0, cursor=0, row=0, left=false, full=false
 let pending,hide,chosen=null,playing=null,status='idle',offline=false,lang='ru-RU'
+const guideRows=new Map(), requested=new Map(), logoPool=new Map()
+function attrMap(header){
+  const values=Object.create(null)
+  header.replace(/([\w-]+)\s*=\s*"([^"]*)"/g,(_,k,v)=>{values[k.toLowerCase()]=v.trim()})
+  return values
+}
 function parse(s){
-  let name='',items=[],seen=new Set()
+  const items=[],seen=new Set()
+  let name='',fields={}
   for(let line of s.split(/\r?\n/)){
     line=line.trim()
-    if(line.startsWith('#EXTINF:')) name=line.slice(line.indexOf(',')+1).trim()
-    if(!line || line.startsWith('#'))continue
-    let m=line.match(/^http:\/\/127\.0\.0\.1:6878\/ace\/getstream\?id=([0-9a-f]{40})$/i)
-    if(m && name && !seen.has(m[1])){
+    if(line.startsWith('#EXTINF:')){
+      const parts=line.match(/^#EXTINF:((?:"[^"]*"|[^",])*)\s*,(.*)$/)
+      fields=attrMap(parts?parts[1]:'')
+      name=parts?parts[2].trim():''
+      continue
+    }
+    if(!line||line.startsWith('#'))continue
+    const m=line.match(/^http:\/\/127\.0\.0\.1:6878\/ace\/getstream\?id=([0-9a-f]{40})$/i)
+    if(m&&name&&!seen.has(m[1])){
       seen.add(m[1])
-      let tag=(name.match(/\[([^\]]+)\]$/)||[])[1]
-      let title=name.replace(/\s*\[[^\]]+\]$/,'').trim()
-      let g=labels[tag]||tag||'Другие'
-      let logo=title.replace(/ HD$| 1080$/,'').split(' ')[0].slice(0,5).toUpperCase()
-      let color=['#c83c34','#2f58b1','#6641a9','#16787e','#255389','#a23f71'][title.charCodeAt(0)%6]
-      if(title.startsWith('Матч'))color='#db4529'
-      items.push({id:m[1],name:title,group:g,num:items.length+1,logo,color})
+      const tag=(name.match(/\[([^\]]+)\]$/)||[])[1]
+      const title=name.replace(/\s*\[[^\]]+\]$/,'').trim()||name
+      const tags=(fields['group-title']||'').split(';').map(t=>t.trim()).filter(Boolean)
+      if(!tags.length)tags.push(labels[tag]||tag||'Другие')
+      const logo=title.replace(/ HD$| 1080$/,'').split(' ')[0].slice(0,5).toUpperCase()
+      const color=title.startsWith('Матч')?'#db4529':['#c83c34','#2f58b1','#6641a9','#16787e','#255389','#a23f71'][title.charCodeAt(0)%6]
+      let image=''
+      try{
+        const u=new URL(fields['tvg-logo'])
+        if(u.protocol==='https:'&&!u.username&&!u.password)image=u.href
+      }catch(e){}
+      const ch=fields['tvg-chno'], guideId=fields['tvg-id']||'',source=fields['x-guide']||''
+      items.push({id:m[1],name:title,group:tags[0],tags,logo,image,color,source,guideId,
+        num:/^[1-9]\d{0,3}$/.test(ch)?Number(ch):items.length+1})
     }
     name=''
   }
   return items
 }
-function list(){return group===0?all:all.filter(d=>group===1?fav.has(d.id):d.group===groups[group])}
+function categories(){
+  const names=new Set(['Все каналы','Избранное'])
+  all.forEach(d=>d.tags.forEach(t=>names.add(t)))
+  return Array.from(names)
+}
+function drawLogos(){
+  if(!ui.querySelectorAll||full)return
+  const items=list()
+  for(const node of ui.querySelectorAll('[data-row]')){
+    const d=items[Number(node.dataset.row)]
+    if(!d||!d.image)continue
+    const box=node.querySelector('.logo')
+    let img=logoPool.get(d.image)
+    if(img===undefined){
+      img=new Image()
+      img.referrerPolicy='no-referrer'
+      img.decoding='async'
+      img.alt=''
+      img.onload=()=>{if(img.parentNode)img.parentNode.classList.add('loaded')}
+      img.onerror=()=>{logoPool.set(d.image,null);img.remove()}
+      logoPool.set(d.image,img)
+      img.src=d.image
+    }
+    if(img){
+      if(img.isConnected){const copy=img.cloneNode();copy.onload=()=>box.classList.add('loaded');img=copy}
+      box.appendChild(img)
+      if(img.naturalWidth)box.classList.add('loaded')
+    }
+  }
+}
+function guideKey(d){return d.source+'|'+d.guideId}
+function hour(t){const date=new Date(t);return ('0'+date.getHours()).slice(-2)+':'+('0'+date.getMinutes()).slice(-2)}
+function upcoming(d,now){if(!enabled)return [];return (guideRows.get(guideKey(d))||[]).filter(e=>e[1]>now).slice(0,2)}
+function showGuide(){
+  if(full||closed||!chosen||!ui.querySelectorAll)return
+  const now=Date.now(),items=list()
+  for(const node of ui.querySelectorAll('[data-row]')){
+    const d=items[Number(node.dataset.row)]
+    if(!d)continue
+    const e=upcoming(d,now)[0]
+    node.querySelector('.onair').textContent=e&&e[0]<=now?e[2]:''
+  }
+  const panel=ui.querySelector('#guide')
+  if(!panel)return
+  const [e,next]=upcoming(chosen,now)
+  if(!e){panel.innerHTML='';return}
+  const playing=e[0]<=now
+  const pct=playing?Math.min(100,Math.floor((now-e[0])*100/(e[1]-e[0]))):0
+  panel.innerHTML='<div class="when">'+(playing?'Сейчас':'Далее')+' · '+hour(e[0])+' – '+hour(e[1])+'</div>'+
+    '<div class="programme">'+esc(e[2])+'</div>'+
+    (playing?'<div class="track"><div style="width:'+pct+'%"></div></div>':'')+
+    (next?'<div class="upnext">'+hour(next[0])+' · '+esc(next[2])+'</div>':'')
+}
+window.tvGuide=payload=>{
+  if(closed)return
+  for(const [id,events] of Object.entries(payload.rows)){
+    guideRows.set(payload.source+'|'+id,events.sort((a,b)=>a[0]-b[0]))
+  }
+  showGuide()
+}
+let guideTimer
+function loadGuide(){
+  clearTimeout(guideTimer)
+  if(!enabled||!chosen||!chosen.source||!chosen.guideId||document.hidden)return
+  const source=chosen.source
+  const ids=all.filter(d=>d.source===source&&d.guideId).map(d=>d.guideId).sort().join('|')
+  if(Date.now()-(requested.get(source+ids)||0)<1800000)return
+  guideTimer=setTimeout(()=>{
+    if(closed||document.hidden)return
+    requested.set(source+ids,Date.now())
+    LampaTV.listings(source,ids)
+  },1200)
+}
+function list(){return group===0?all:all.filter(d=>group===1?fav.has(d.id):d.tags.includes(groups[group]))}
 function start(text,prefs,cached){
   all=parse(text);offline=cached
   let p=JSON.parse(prefs||'{}')
   fav=new Set(p.fav||[])
-  groups=['Все каналы','Избранное',...new Set(all.map(d=>d.group))]
+  groups=categories()
   group=cursor=Math.max(0,groups.indexOf(p.group))
   if(!list().length)group=cursor=0
   row=Math.max(0,list().findIndex(d=>d.id===p.last))
@@ -326,7 +424,7 @@ function time(){
   root.querySelector('small').textContent=date[0].toUpperCase()+date.slice(1)
   root.querySelector('header b').textContent=d.toLocaleTimeString(lang,{hour:'2-digit',minute:'2-digit'})
 }
-const clock=setInterval(()=>{if(ui.firstChild)time()},15000)
+const clock=setInterval(()=>{if(ui.firstChild){time();showGuide();loadGuide()}},15000)
 function state(id,value){
   if(id!==playing)return
   status=value
@@ -357,12 +455,12 @@ function render(){
   ui.innerHTML='<header>'+icon(6)+'Телевидение<small></small><b></b></header><section><aside><div class="label">Группы</div>'+
     groups.slice(gt,gt+9).map((g,j)=>{let i=j+gt;return '<div class="cat '+(left&&cursor===i?'focus':i===group?'selected':'')+'" data-cat="'+i+'">'+icon(i<2?i:5)+esc(g)+'</div>'}).join('')+
     '</aside><div><div class="label">Каналы · '+items.length+'</div>'+
-    items.slice(top,top+9).map((a,j)=>'<div data-row="'+(j+top)+'" class="row '+(a===d?(left?'selected':'focus'):'')+'"><span class="num">'+a.num+'</span><b class="logo" style="background:'+a.color+'">'+esc(a.logo)+'</b><div class="names">'+esc(a.name)+'</div><span class="star">'+(fav.has(a.id)?'★':'')+'</span></div>').join('')+
-    '</div><article>'+(d?'<h1>'+esc(d.name)+'</h1><div class="line">'+esc(d.group)+' · AceServe · ← ← настройки</div>'+(offline?'<p>Сохранённый плейлист</p>':''):'<h1>'+(all.length?'Пока нет избранных каналов':'Нет доступных каналов')+'</h1><p>'+(all.length?'В общем списке нажмите → на нужном канале.':'Проверьте плейлист AceServe.')+'</p>')+
+    items.slice(top,top+9).map((a,j)=>'<div data-row="'+(j+top)+'" class="row '+(a===d?(left?'selected':'focus'):'')+'"><span class="num">'+a.num+'</span><b class="logo" style="background:'+a.color+'"><span>'+esc(a.logo)+'</span></b><div class="names"><strong>'+esc(a.name)+'</strong><div class="onair"></div></div><span class="star">'+(fav.has(a.id)?'★':'')+'</span></div>').join('')+
+    '</div><article>'+(d?'<h1>'+esc(d.name)+'</h1><div class="line">'+esc(d.group)+' · AceServe · ← ← настройки</div><div id="guide"></div>'+(offline?'<p>Сохранённый плейлист</p>':''):'<h1>'+(all.length?'Пока нет избранных каналов':'Нет доступных каналов')+'</h1><p>'+(all.length?'В общем списке нажмите → на нужном канале.':'Проверьте плейлист AceServe.')+'</p>')+
     '</article></section><footer><span><kbd>OK</kbd>'+(left?'Выбрать группу':status==='failed'&&playing===(d&&d.id)?'Повторить':'На весь экран')+'</span>'+
     (d&&!left?'<span><kbd>→</kbd>'+(fav.has(d.id)?'Убрать из избранного':'В избранное')+'</span>':'')+
     '<span><kbd>↑ ↓</kbd>'+(left?'Группы':'Каналы')+'</span><span><kbd>Назад</kbd>В Lampa</span></footer>'
-  time()
+  time();drawLogos();showGuide();loadGuide()
   clearTimeout(pending)
   if(!d || playing!==d.id || (!full&&!preview)){
     if(!d||full||!playing||!preview)tune(d)

@@ -5,11 +5,11 @@ async function run(cached, low=false, mixed=false) {
  const calls=[], events={}, data={}, nodes={}
  const ids=['a','b'].map(c=>c.repeat(40))
  const playlist=mixed?[
-   '#EXTM3U','#EXTINF:-1 x-channel-id="snow",Snow',
+   '#EXTM3U','#EXTINF:-1 x-channel-id="snow",Snow','https://example.com/live.mpd',
+   '#EXTINF:-1 x-channel-id="snow" x-channel-priority="1",Snow',
    '#EXTVLCOPT:http-user-agent=Channel Test','#EXTVLCOPT:http-referrer=https://example.com/',
    'https://example.com/a.m3u8?key=123',
-   '#EXTINF:-1 x-channel-id="snow",Snow','acestream://'+ids[0],
-   '#EXTINF:-1 x-channel-id="snow",Snow','https://example.com/live.mpd',
+   '#EXTINF:-1 x-channel-id="snow" x-channel-priority="2",Snow','acestream://'+ids[0],
    '#EXTINF:-1,Other','rtsp://example.com/video',
  ].join('\n'):ids.map((id,i)=>'#EXTINF:-1,Channel '+i+' [RU]\nhttp://127.0.0.1:6878/ace/getstream?id='+id).join('\n')
  if(cached)data['aceTV.m3u']=playlist+'\n#EXTINF:-1,Invalid\nhttps://example.com/invalid'

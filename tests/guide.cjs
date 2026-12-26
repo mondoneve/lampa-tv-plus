@@ -71,3 +71,13 @@ assert.equal(ctx.streamSpec('https://example.org/live',{},'hls').kind,'HLS')
 for(const url of ['file:///test','javascript:alert(1)','http://127.0.0.1:6878/ace/getstream?id=x','https://a:b@example.org','acestream://xyz']){
  assert.equal(ctx.streamSpec(url,{},''),undefined)
 }
+const ranked=ctx.parse(['#EXTM3U',...['','10','2','2','bad','0','','-1','1'].flatMap((value,i)=>[
+  '#EXTINF:-1 x-channel-id="a" '+(value?'x-channel-priority="'+value+'" ':'')+'tvg-chno="'+(20+i)+'",Name'+i,
+  'https://example.org/'+(i===8?1:i)+'.ts'
+]),'#EXTINF:-1 x-channel-id="b" x-channel-priority="-10",Other','https://example.org/other.ts'].join('\n'))
+assert.equal(ranked.length,2)
+assert.equal(ranked[0].name,'Name0')
+assert.equal(ranked[0].num,20)
+assert.deepEqual(Array.from(ranked[0].streams,s=>s.url),[7,5,1,2,3,0,4,6].map(i=>'https://example.org/'+i+'.ts'))
+assert.equal(ranked[0].streams[2].priority,1)
+console.log('Source ranking, ties, duplicate URLs and metadata passed')

@@ -371,10 +371,14 @@ function parse(s){
     const stream=streamSpec(line,opts,fields['x-format'])
     if(stream&&name){
       const groupKey=fields['x-channel-id']
+      if(groupKey){
+        const value=fields['x-channel-priority']
+        if(/^[+-]?\d+$/.test(value)&&Number.isSafeInteger(Number(value)))stream.priority=Number(value)
+      }
       const id=groupKey?'group:'+groupKey:stream.key
       const prior=seen.get(id)
       if(prior){
-        if(groupKey&&!prior.streams.some(x=>x.url===stream.url))prior.streams.push(stream)
+        if(groupKey)prior.streams.push(stream)
         name=''
         continue
       }
@@ -396,6 +400,20 @@ function parse(s){
       seen.set(id,items[items.length-1])
     }
     name=''
+  }
+  // Rank sources only. Metadata and the channel position stay with the first entry.
+  for(const item of items){
+    if(item.streams.length<2)continue
+    const ranked=item.streams.map((stream,index)=>({stream,index,
+      rank:stream.priority===undefined?Infinity:stream.priority}))
+    ranked.sort((a,b)=>a.rank===b.rank?a.index-b.index:a.rank-b.rank)
+    const urls=new Set()
+    item.streams=[]
+    for(const {stream} of ranked){
+      if(urls.has(stream.url))continue
+      urls.add(stream.url)
+      item.streams.push(stream)
+    }
   }
   return items
 }

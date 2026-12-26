@@ -28,7 +28,7 @@ import javax.net.ssl.SSLSocketFactory
 
 object Updater {
     private const val RELEASE_LINK =
-        "https://api.github.com/repos/lampa-app/LAMPA/releases"
+        "https://api.github.com/repos/mondoneve/lampa-tv-plus/releases"
     private var releases: Releases? = null
     private var newVersion: Release? = null
 
@@ -42,6 +42,10 @@ object Updater {
             }
         }
     }
+
+    private fun eligible(rel: Release) =
+        !rel.draft && !rel.prerelease && isNewerVersion(rel.tag_name) &&
+            rel.assets.any { it.name == "Lampa-TV-Plus.apk" }
 
     fun check(): Boolean {
         try {
@@ -57,7 +61,7 @@ object Updater {
             releases = getJson(body, Releases::class.java)
             releases?.let {
                 it.forEach { rel ->
-                    if (isNewerVersion(rel.tag_name)) {
+                    if (eligible(rel)) {
                         newVersion = rel
                         connection.disconnect()
                         return true
@@ -82,7 +86,7 @@ object Updater {
 
     fun getOverview(): Spanned {
         val html = releases.orEmpty()
-            .filter { isNewerVersion(it.tag_name) }
+            .filter { eligible(it) }
             .joinToString("") { Changelog.toHtml(it.tag_name, it.published_at, it.body, true) }
         return HtmlCompat.fromHtml(html.trim(), HtmlCompat.FROM_HTML_MODE_LEGACY)
     }
@@ -127,10 +131,9 @@ object Updater {
             newVersion?.let { rel ->
                 if (file.exists())
                     file.delete()
-                var link = ""
-                for (asset in rel.assets) {
-                    link = asset.browser_download_url
-                }
+                val link = rel.assets.firstOrNull { it.name == "Lampa-TV-Plus.apk" }
+                    ?.browser_download_url ?: return
+                require(link.startsWith("https://github.com/mondoneve/lampa-tv-plus/releases/download/"))
                 if (link.isNotEmpty()) {
                     try {
                         val url = URL(link)

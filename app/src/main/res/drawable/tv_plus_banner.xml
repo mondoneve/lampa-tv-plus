@@ -1,0 +1,12 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/lampa_banner"/>
+    <item android:width="25dp" android:height="25dp" android:gravity="right|top" android:top="4dp" android:right="4dp">
+        <shape android:shape="oval"><solid android:color="#10D9B6"/></shape>
+    </item>
+    <item android:width="15dp" android:height="3dp" android:gravity="right|top" android:top="15dp" android:right="9dp">
+        <shape><solid android:color="#101722"/></shape>
+    </item>
+    <item android:width="3dp" android:height="15dp" android:gravity="right|top" android:top="9dp" android:right="15dp">
+        <shape><solid android:color="#101722"/></shape>
+    </item>
+</layer-list>

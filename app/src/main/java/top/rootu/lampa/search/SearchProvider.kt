@@ -95,7 +95,7 @@ class SearchProvider : ContentProvider() {
     }
 
     companion object {
-        private const val AUTHORITY = "top.rootu.lampa.atvsearch"
+        private const val AUTHORITY = "io.github.mondoneve.lampatvplus.atvsearch"
         private const val SEARCH_SUGGEST = 1
 
         val queryProjection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP)

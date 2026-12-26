@@ -355,7 +355,10 @@ class MainActivity : BaseActivity(),
         keptReports.values.toList().also { keptReports.clear() }.forEach(::handleJustPlusReport)
     }
 
+    private val tv by lazy { TvPlayback(this) }
+
     override fun onPause() {
+        tv.stop()
         // Keep JS timers (and the RCH socket heartbeat) alive while our external player is open,
         // but only when the user enabled it. Home/real backgrounding still pauses as before.
         if (browserInitComplete && !(isPlayerLaunching && keepPlayerConnection))
@@ -364,6 +367,7 @@ class MainActivity : BaseActivity(),
     }
 
     override fun onDestroy() {
+        tv.dismiss()
         // A destroyed activity may linger before GC, so the weak reference alone would still hand it
         // reports. Only our own: a newer activity may already have registered itself.
         if (instance?.get() === this) instance = null
@@ -436,6 +440,7 @@ class MainActivity : BaseActivity(),
             setUserAgentString(HttpHelper.userAgent)
             setBackgroundColor(ContextCompat.getColor(baseContext, R.color.lampa_background))
             addJavascriptInterface(AndroidJS(this@MainActivity, this), "AndroidJS")
+            addJavascriptInterface(tv, "LampaTV")
         }
         logDebug("onBrowserInitCompleted LAMPA_URL: $LAMPA_URL")
         if (LAMPA_URL.isEmpty()) {
@@ -449,6 +454,11 @@ class MainActivity : BaseActivity(),
 
     override fun onBrowserPageFinished(view: ViewGroup, url: String) {
         logDebug("onBrowserPageFinished url: $url")
+        tv.stop()
+        if (view is android.webkit.WebView && TvPlayback.accepts(url)) {
+            val script = assets.open("channels.js").bufferedReader().use { it.readText() }
+            view.evaluateJavascript(script, null)
+        }
         // Restore Lampa settings and reload if migrate flag set
         if (migrate) {
             migrateSettings()

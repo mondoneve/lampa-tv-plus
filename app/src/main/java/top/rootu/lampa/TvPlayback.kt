@@ -52,6 +52,9 @@ class TvPlayback(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
+    fun cachedListings(source: String, channelIds: String) = ui { guide.cached(source, channelIds) }
+
+    @JavascriptInterface
     fun listings(source: String, channelIds: String) = ui { guide.request(source, channelIds) }
 
     private val lowRam = activity.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true

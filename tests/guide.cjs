@@ -20,7 +20,7 @@ const all=ctx.choose(0)
 assert.equal(all.length,3)
 assert.equal(ctx.choose(3).length,2)
 assert.equal(all[0].name,'A, B')
-assert.equal(all[0].num,52)
+assert.equal(all[0].num,1)
 assert.equal(all[0].image,'https://example.com/a,b.png')
 assert.equal(all[2].image,'')
 assert.equal(all[1].name,'Legacy')
@@ -30,3 +30,19 @@ assert.equal(ctx.upcoming(all[0],20)[0][2],'next')
 ctx.enabled=false
 assert.equal(ctx.upcoming(all[0],10).length,0)
 console.log('M3U attributes, legacy fallback, multiple groups and listings passed')
+ctx.enabled=true
+ctx.setup(sample.replace('#EXTM3U','#EXTM3U x-guide-UK="https://example.org/a.xml.gz"'))
+assert.equal(ctx.choose(0)[0].source,'https://example.org/a.xml.gz')
+ctx.setup(sample.replace('#EXTM3U','#EXTM3U x-tvg-url="https://example.org/feed.xml"').replace(' x-guide="UK"',''))
+assert.equal(ctx.choose(0)[0].source,'https://example.org/feed.xml')
+let pending, calls=[]
+Object.assign(ctx,{document:{hidden:false},closed:false,clearTimeout(){pending=null},
+ setTimeout(fn,ms){assert.equal(ms,1200);pending=fn},
+ LampaTV:{cachedListings(s){calls.push('cache '+s)},listings(s){calls.push('network '+s)}}})
+vm.runInNewContext('chosen=all[0];loadGuide()',ctx)
+assert.deepEqual(calls,['cache https://example.org/feed.xml'])
+vm.runInNewContext('chosen=all[1];loadGuide()',ctx)
+assert.equal(pending,null)
+vm.runInNewContext('chosen=all[0];loadGuide()',ctx)
+pending()
+assert.deepEqual(calls,['cache https://example.org/feed.xml','network https://example.org/feed.xml'])

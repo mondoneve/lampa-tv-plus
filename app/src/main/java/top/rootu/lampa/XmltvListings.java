@@ -6,7 +6,7 @@ import java.util.zip.GZIPInputStream;
 import java.text.SimpleDateFormat;
 import java.nio.charset.StandardCharsets;
 
-/** Streaming reader for the line-oriented XMLTV feeds used by TV+. No DTD or external entities. */
+/** Streaming reader for the UTF-8 XMLTV feeds used by TV+. No DTD or external entities. */
 public final class XmltvListings {
     public interface Entry {
         void add(String channel, long start, long stop, String title);
@@ -27,7 +27,12 @@ public final class XmltvListings {
         String id = null;
         long from = 0, to = 0, total = 0;
         int n = 0, count = 0;
-        try (InputStream input = new GZIPInputStream(raw, 65536)) {
+        BufferedInputStream buffered = new BufferedInputStream(raw, 65536);
+        buffered.mark(2);
+        boolean gzip = buffered.read() == 0x1f && buffered.read() == 0x8b;
+        buffered.reset();
+        boolean titleOpen = false;
+        try (InputStream input = gzip ? new GZIPInputStream(buffered, 65536) : buffered) {
             int length;
             while ((length = input.read(chunk)) != -1) {
                 total += length;
@@ -35,11 +40,18 @@ public final class XmltvListings {
                     throw new IOException("Guide interrupted or too large");
                 for (int i = 0; i < length; i++) {
                     byte b = chunk[i];
-                    if (b != 10) {
-                        if (n == 0 && (b == 32 || b == 9)) continue;
-                        if (n < line.length) line[n++] = b;
+                    // Tokenize tags, retaining title text through its closing tag.
+                    if (b == '<' && !titleOpen) n = 0;
+                    if (n == 0 && b != '<') continue;
+                    if (n < line.length) line[n++] = b;
+                    if (b != '>') continue;
+                    if (id != null && !titleOpen && n >= 7 && line[1] == 't' &&
+                        line[2] == 'i' && line[3] == 't' && line[4] == 'l' && line[5] == 'e' &&
+                        (line[6] == ' ' || line[6] == '>') && line[n-2] != '/') {
+                        titleOpen = true;
                         continue;
                     }
+                    titleOpen = false;
                     int len = n;
                     n = 0;
                     if (len < 7 || len == line.length || line[0] != '<') continue;

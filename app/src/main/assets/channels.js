@@ -303,9 +303,10 @@ function attrMap(header){
 }
 function parse(s){
   const items=[],seen=new Set()
-  let name='',fields={}
+  let name='',fields={},header={}
   for(let line of s.split(/\r?\n/)){
     line=line.trim()
+    if(/^#EXTM3U(?:\s|$)/.test(line)){header=attrMap(line);continue}
     if(line.startsWith('#EXTINF:')){
       const parts=line.match(/^#EXTINF:((?:"[^"]*"|[^",])*)\s*,(.*)$/)
       fields=attrMap(parts?parts[1]:'')
@@ -327,9 +328,10 @@ function parse(s){
         const u=new URL(fields['tvg-logo'])
         if(u.protocol==='https:'&&!u.username&&!u.password)image=u.href
       }catch(e){}
-      const ch=fields['tvg-chno'], guideId=fields['tvg-id']||'',source=fields['x-guide']||''
+      const guideId=fields['tvg-id']||'',alias=fields['x-guide']||''
+      const source=alias?(header['x-guide-'+alias.toLowerCase()]||alias):(header['x-tvg-url']||header['url-tvg']||'')
       items.push({id:m[1],name:title,group:tags[0],tags,logo,image,color,source,guideId,
-        num:/^[1-9]\d{0,3}$/.test(ch)?Number(ch):items.length+1})
+        num:items.length+1})
     }
     name=''
   }
@@ -495,16 +497,22 @@ window.tvGuide=payload=>{
   }
   showGuide()
 }
+const readGuides=new Set()
 let guideTimer
 function loadGuide(){
   clearTimeout(guideTimer)
   if(!enabled||!chosen||!chosen.source||!chosen.guideId||document.hidden)return
   const source=chosen.source
   const ids=all.filter(d=>d.source===source&&d.guideId).map(d=>d.guideId).sort().join('|')
-  if(Date.now()-(requested.get(source+ids)||0)<1800000)return
+  const key=JSON.stringify([source,ids])
+  if(!readGuides.has(key)){
+    readGuides.add(key)
+    LampaTV.cachedListings(source,ids)
+  }
+  if(Date.now()-(requested.get(key)||0)<1800000)return
   guideTimer=setTimeout(()=>{
     if(closed||document.hidden)return
-    requested.set(source+ids,Date.now())
+    requested.set(key,Date.now())
     LampaTV.listings(source,ids)
   },1200)
 }
